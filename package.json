@@ -1,0 +1,11 @@
+{
+  "name": "dressing-room",
+  "version": "0.1.0",
+  "description": "Development tooling for the Dressing Room Foundry VTT module (the module itself needs no build).",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "release": "node tools/release.mjs"
+  }
+}

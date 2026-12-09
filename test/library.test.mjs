@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanLibrary, cleanLook, emptyLibrary, fitOn, hashString, isFitted, lookHash, lookLayers, slugify, startingFit, tidyWear, toggleWear, tokenFrameOf, uniqueId, wardrobe } from '../scripts/core/library.mjs';
+import { FULL } from '../scripts/core/fit.mjs';
+
+function library() {
+  return cleanLibrary({
+    slots: [{ id: 'back', name: 'Back', z: -10, multiple: true }, { id: 'clothing', name: 'Clothing', z: 20 }, { id: 'hair', name: 'Hair', z: 40 }, { id: 'accessory', name: 'Accessories', z: 60, multiple: true }],
+    bases: { ana: { name: 'Ana', src: 'b/ana.webp', width: 900, height: 1600, bounds: { x: 0.27, y: 0.05, w: 0.44, h: 0.9 } } },
+    pieces: {
+      robe: { name: 'Robe', slot: 'clothing', src: 'p/robe.webp', width: 500, height: 1400, fits: { ana: { x: 0.5, y: 0.6, w: 0.6, h: 0.7 } } },
+      gown: { name: 'Gown', slot: 'clothing', src: 'p/gown.webp', width: 900, height: 1600 },
+      braid: { name: 'Braid', slot: 'hair', src: 'p/braid.webp', behind: 'p/braid-back.webp', width: 300, height: 500 },
+      ring: { name: 'Ring', slot: 'accessory', src: 'p/ring.webp', width: 50, height: 50 },
+      torc: { name: 'Torc', slot: 'accessory', src: 'p/torc.webp', width: 80, height: 60 },
+      cloak: { name: 'Cloak', slot: 'back', src: 'p/cloak.webp', width: 900, height: 1600 },
+      lost: { name: 'Lost', slot: 'gone', src: 'p/lost.webp' },
+      broken: { name: 'No image' }
+    }
+  });
+}
+
+test('slugify and uniqueId', () => {
+  assert.equal(slugify('  Daily Noble Braids! '), 'daily-noble-braids');
+  assert.equal(slugify('Élan / Çà'), 'elan-ca');
+  assert.equal(slugify('???', 'piece'), 'piece');
+  assert.equal(uniqueId('Robe', { robe: 1, 'robe-2': 1 }), 'robe-3');
+  assert.equal(uniqueId('Robe', new Set()), 'robe');
+});
+
+test('cleanLibrary repairs what is stored', () => {
+  assert.deepEqual(cleanLibrary(undefined), emptyLibrary());
+  const lib = library();
+  assert.equal(lib.pieces.broken, undefined);
+  assert.equal(lib.pieces.lost.slot, 'back', 'a piece of a missing slot moves to the first slot');
+  assert.equal(lib.pieces.braid.behind, 'p/braid-back.webp');
+  assert.equal(lib.slots[1].multiple, false);
+  const token = lib.bases.ana.token;
+  assert.ok(Math.abs(token.w * 900 - token.h * 1600) < 1e-6, 'a base without a token frame gets a square one');
+  assert.deepEqual(cleanLibrary(lib), lib, 'cleaning is stable');
+});
+
+test('cleanLook', () => {
+  assert.equal(cleanLook(null), null);
+  assert.equal(cleanLook({ wear: ['robe'] }), null);
+  assert.deepEqual(cleanLook({ base: 'ana', wear: ['robe', 'robe', 3], tokenMode: 'weird', tokenFrame: { w: 0 } }),
+    { base: 'ana', wear: ['robe'], tokenMode: 'frame', tokenFrame: null });
+});
+
+test('one piece per single slot, several per multiple slot', () => {
+  const lib = library();
+  assert.deepEqual(tidyWear(lib, ['robe', 'ring', 'gown', 'nothing', 'torc', 'ring']), ['ring', 'gown', 'torc']);
+  assert.deepEqual(toggleWear(lib, ['robe', 'ring'], 'gown'), ['ring', 'gown']);
+  assert.deepEqual(toggleWear(lib, ['robe', 'ring'], 'robe'), ['ring']);
+  assert.deepEqual(toggleWear(lib, ['ring'], 'torc'), ['ring', 'torc']);
+  assert.deepEqual(toggleWear(lib, ['ring', 'torc'], 'ring'), ['torc']);
+});
+
+test('fits: saved, on the base canvas, or by default', () => {
+  const lib = library();
+  const base = lib.bases.ana;
+  assert.equal(isFitted(lib.pieces.robe, base), true);
+  assert.equal(isFitted(lib.pieces.gown, base), true, 'drawn on the base canvas');
+  assert.equal(isFitted(lib.pieces.braid, base), false);
+  assert.deepEqual(fitOn(lib.pieces.gown, base), { ...FULL });
+  assert.equal(fitOn(lib.pieces.robe, base).w, 0.6);
+  const braid = fitOn(lib.pieces.braid, base);
+  assert.ok(Math.abs(braid.w * 900 / (braid.h * 1600) - 300 / 500) < 1e-9, 'contained with its own proportions');
+});
+
+test('layers come in drawing order, with behind-images under the base', () => {
+  const lib = library();
+  const layers = lookLayers(lib, { base: 'ana', wear: ['ring', 'braid', 'robe', 'cloak', 'torc'] });
+  assert.deepEqual(layers.map((l) => `${l.kind}:${l.id}`), ['behind:braid', 'piece:cloak', 'base:ana', 'piece:robe', 'piece:braid', 'piece:ring', 'piece:torc']);
+  assert.equal(layers[0].src, 'p/braid-back.webp');
+  assert.deepEqual(layers[0].fit, layers[4].fit);
+  assert.equal(lookLayers(lib, { base: 'nobody', wear: [] }), null);
+  assert.equal(lookLayers(lib, null), null);
+});
+
+test('the token frame: the look’s own, the base’s, or none for the whole figure', () => {
+  const lib = library();
+  assert.deepEqual(tokenFrameOf(lib, cleanLook({ base: 'ana' })), lib.bases.ana.token);
+  const own = { x: 0.3, y: 0.1, w: 0.2, h: 0.1125 };
+  assert.deepEqual(tokenFrameOf(lib, cleanLook({ base: 'ana', tokenFrame: own })), own);
+  assert.equal(tokenFrameOf(lib, cleanLook({ base: 'ana', tokenMode: 'figure', tokenFrame: own })), null);
+});
+
+test('lookHash changes with anything that changes the pictures, and only then', () => {
+  const lib = library();
+  const look = cleanLook({ base: 'ana', wear: ['robe', 'braid'] });
+  const hash = lookHash(lib, look, { token: 512 });
+  assert.match(hash, /^[0-9a-z]+$/);
+  assert.equal(lookHash(library(), cleanLook({ base: 'ana', wear: ['braid', 'robe'] }), { token: 512 }), hash, 'wearing order across slots does not matter');
+  assert.notEqual(lookHash(lib, look, { token: 256 }), hash);
+  assert.notEqual(lookHash(lib, { ...look, wear: ['robe'] }, { token: 512 }), hash);
+  assert.notEqual(lookHash(lib, { ...look, tokenMode: 'figure' }, { token: 512 }), hash);
+  const moved = library();
+  moved.pieces.robe.fits.ana.x = 0.51;
+  assert.notEqual(lookHash(moved, look, { token: 512 }), hash);
+  const renamed = library();
+  renamed.pieces.robe.name = 'Red robe';
+  assert.equal(lookHash(renamed, look, { token: 512 }), hash, 'a name is not part of the picture');
+  assert.equal(lookHash(lib, { base: 'nobody', wear: [] }), null);
+  assert.equal(hashString('a'), hashString('a'));
+  assert.notEqual(hashString('a'), hashString('b'));
+});
+
+test('wardrobe lists pieces by slot with whether they fit the base', () => {
+  const lib = library();
+  const rows = wardrobe(lib, 'ana');
+  assert.deepEqual(rows.map((r) => r.slot.id), ['back', 'clothing', 'hair', 'accessory']);
+  assert.deepEqual(rows[1].pieces.map((p) => [p.piece.id, p.fitted]), [['gown', true], ['robe', true]]);
+  assert.deepEqual(rows[2].pieces.map((p) => [p.piece.id, p.fitted]), [['braid', false]]);
+});
+
+test('startingFit: a sibling from the same sheet gives the scale, a slot neighbour the place', () => {
+  const lib = cleanLibrary({
+    bases: { ana: { src: 'b/ana.webp', width: 900, height: 1600 } },
+    pieces: {
+      one: { slot: 'hair', src: 'p/1.webp', width: 800, height: 1000, origin: 'hair-sheet', fits: { ana: { x: 0.5, y: 0.15, w: 0.24, h: 0.16875 } } },
+      two: { slot: 'hair', src: 'p/2.webp', width: 400, height: 400, origin: 'hair-sheet' },
+      other: { slot: 'hair', src: 'p/3.webp', width: 2000, height: 1000, origin: 'another-sheet' },
+      hat: { slot: 'accessory', src: 'p/hat.webp', width: 300, height: 300 },
+      full: { slot: 'clothing', src: 'p/full.webp', width: 450, height: 800 }
+    }
+  });
+  const base = lib.bases.ana;
+  assert.deepEqual(startingFit(lib, lib.pieces.one, base), lib.pieces.one.fits.ana);
+  const two = startingFit(lib, lib.pieces.two, base);
+  assert.ok(Math.abs(two.w - 0.12) < 1e-9, 'half the pixels, half the width');
+  assert.ok(Math.abs(two.w * 900 - two.h * 1600) < 1e-6, 'a square piece stays square');
+  assert.equal(two.x, 0.5);
+  const other = startingFit(lib, lib.pieces.other, base);
+  assert.equal(other.w, 0.24, 'another sheet: the neighbour’s width');
+  assert.ok(Math.abs(other.w * 900 / (other.h * 1600) - 2) < 1e-6);
+  assert.equal(startingFit(lib, lib.pieces.hat, base).w, 1, 'nothing to go by: as large as fits');
+  assert.deepEqual(startingFit(lib, lib.pieces.full, base), { ...FULL });
+});

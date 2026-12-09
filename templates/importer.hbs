@@ -1,0 +1,106 @@
+<section class="dr-window">
+  <div class="dr-import-main">
+    <div class="dr-import-view dr-checker {{#if seeding}}seeding{{/if}}">
+      {{#if loaded}}
+      <div class="dr-sheet" data-sheet style="--w: {{width}}; --h: {{height}};">
+        <canvas data-preview></canvas>
+        {{#each items}}
+        <button type="button" class="dr-cut {{#unless include}}off{{/unless}} {{#if selected}}selected{{/if}}" data-action="select" data-index="{{index}}" style="{{style}}"
+          aria-pressed="{{selected}}" aria-label="{{name}}"><b>{{n}}</b></button>
+        {{/each}}
+      </div>
+      {{else}}
+      <div class="dr-empty">
+        {{#if busy}}
+        <i class="fa-solid fa-spinner fa-spin fa-2x"></i>
+        {{else}}
+        <i class="fa-solid fa-image fa-3x"></i>
+        <p>{{localize "DRESSINGROOM.Import.Empty"}}</p>
+        <button type="button" data-action="choose"><i class="fa-solid fa-folder-open"></i> {{localize "DRESSINGROOM.Import.Choose"}}</button>
+        {{/if}}
+      </div>
+      {{/if}}
+    </div>
+
+    <aside class="dr-panel">
+      <div class="dr-row">
+        <button type="button" data-action="choose"><i class="fa-solid fa-folder-open"></i> {{localize "DRESSINGROOM.Import.Choose"}}</button>
+        <span class="dr-note dr-file" data-tooltip="{{file}}">{{file}}</span>
+      </div>
+
+      <label class="dr-row">
+        <span>{{localize "DRESSINGROOM.Import.AsLabel"}}</span>
+        <select name="as">{{selectOptions asChoices selected=as}}</select>
+      </label>
+      <p class="dr-note">{{asHint}}</p>
+
+      {{#if loaded}}
+      <fieldset class="dr-fields">
+        <legend>{{localize "DRESSINGROOM.Import.Background"}}</legend>
+        <label class="dr-check"><input type="checkbox" name="remove" {{#if background.remove}}checked{{/if}}> {{localize "DRESSINGROOM.Import.Remove"}}</label>
+        {{#if background.remove}}
+        <label class="dr-slider">
+          <span>{{localize "DRESSINGROOM.Import.Tolerance"}}</span>
+          <input type="range" name="tolerance" min="2" max="90" step="1" value="{{background.tolerance}}"><output>{{background.tolerance}}</output>
+        </label>
+        <label class="dr-check"><input type="checkbox" name="pockets" {{#if background.pockets}}checked{{/if}}> {{localize "DRESSINGROOM.Import.Pockets"}}</label>
+        <div class="dr-buttons">
+          <button type="button" data-action="seed" class="{{#if seeding}}active{{/if}}"><i class="fa-solid fa-eraser"></i> {{localize "DRESSINGROOM.Import.Seed"}}</button>
+          {{#if seeds}}<button type="button" data-action="undoSeed"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Import.UndoSeed"}} ({{seeds}})</button>{{/if}}
+        </div>
+        {{#if seeding}}<p class="dr-note">{{localize "DRESSINGROOM.Import.SeedHelp"}}</p>{{/if}}
+        {{/if}}
+      </fieldset>
+
+      {{#if isSheet}}
+      <fieldset class="dr-fields">
+        <legend>{{localize "DRESSINGROOM.Import.Pieces"}}</legend>
+        <label class="dr-slider">
+          <span data-tooltip="DRESSINGROOM.Import.GapHint">{{localize "DRESSINGROOM.Import.Gap"}}</span>
+          <input type="range" name="gap" min="0" max="10" step="0.25" value="{{gap}}"><output>{{gap}}%</output>
+        </label>
+        <label class="dr-check"><input type="checkbox" name="captions" {{#if captions}}checked{{/if}}> {{localize "DRESSINGROOM.Import.Captions"}}</label>
+        <label class="dr-row">
+          <span>{{localize "DRESSINGROOM.Slot.Label"}}</span>
+          <select name="slot">{{selectOptions slots selected=slot valueAttr="id" labelAttr="name"}}</select>
+        </label>
+        <div class="dr-buttons">
+          <button type="button" data-action="merge" {{#unless canMerge}}disabled{{/unless}}><i class="fa-solid fa-object-group"></i> {{localize "DRESSINGROOM.Import.Merge"}}</button>
+          <button type="button" data-action="split" {{#unless canSplit}}disabled{{/unless}}><i class="fa-solid fa-object-ungroup"></i> {{localize "DRESSINGROOM.Import.Split"}}</button>
+        </div>
+        {{#if items.length}}
+        <ol class="dr-items">
+          {{#each items}}
+          <li class="{{#if selected}}selected{{/if}} {{#unless include}}off{{/unless}}" data-index="{{index}}">
+            <input type="checkbox" data-item="include" {{#if include}}checked{{/if}} aria-label="{{localize "DRESSINGROOM.Import.Include"}}" data-tooltip="DRESSINGROOM.Import.Include">
+            <button type="button" class="dr-num" data-action="select" data-tooltip="DRESSINGROOM.Import.SelectHint">{{n}}</button>
+            <input type="text" data-item="name" value="{{name}}" aria-label="{{localize "DRESSINGROOM.Name"}}">
+            <select data-item="slot" aria-label="{{localize "DRESSINGROOM.Slot.Label"}}">{{selectOptions @root.slots selected=slot valueAttr="id" labelAttr="name"}}</select>
+          </li>
+          {{/each}}
+        </ol>
+        {{else}}
+        <p class="dr-note">{{localize "DRESSINGROOM.Import.NoneFound"}}</p>
+        {{/if}}
+      </fieldset>
+      {{else}}
+      <label class="dr-row">
+        <span>{{localize "DRESSINGROOM.Name"}}</span>
+        <input type="text" name="name" value="{{name}}">
+      </label>
+      {{#if isPiece}}
+      <label class="dr-row">
+        <span>{{localize "DRESSINGROOM.Slot.Label"}}</span>
+        <select name="slot">{{selectOptions slots selected=slot valueAttr="id" labelAttr="name"}}</select>
+      </label>
+      {{/if}}
+      {{/if}}
+      {{/if}}
+    </aside>
+  </div>
+
+  <footer class="dr-footer">
+    <span class="dr-status">{{#if busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Room.Working"}}{{/if}}</span>
+    <button type="button" class="dr-primary" data-action="import" {{#unless canImport}}disabled{{/unless}}><i class="fa-solid fa-file-import"></i> {{importLabel}}</button>
+  </footer>
+</section>

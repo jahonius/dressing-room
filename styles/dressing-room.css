@@ -1,0 +1,698 @@
+/* Dressing Room. Everything is under .dressing-room (the windows' class), and colours come from Foundry's theme
+   variables, so the windows follow the light and dark themes. */
+
+.dressing-room {
+  --dr-accent: var(--color-warm-2, #c9593f);
+  --dr-line: var(--color-border, rgba(128, 128, 128, 0.4));
+  --dr-soft: color-mix(in srgb, var(--color-text-primary, #888) 8%, transparent);
+  --dr-panel: 320px;
+}
+
+/* The import window lists pieces by name next to their slot: a wider panel, so names are read whole. */
+.dressing-room.dr-import {
+  --dr-panel: 380px;
+}
+
+.dressing-room .window-content {
+  padding: 0;
+  overflow: hidden;
+}
+
+.dressing-room .dr-window {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- shared layout: a picture on the left, a panel on the right, a footer ---------------------------------------- */
+
+.dressing-room .dr-room-main,
+.dressing-room .dr-fit-main,
+.dressing-room .dr-import-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--dr-panel);
+}
+
+.dressing-room .dr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  border-left: 1px solid var(--dr-line);
+}
+
+.dressing-room .dr-panel h3,
+.dressing-room .dr-panel h4 {
+  margin: 0;
+  border: 0;
+}
+
+.dressing-room .dr-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--dr-line);
+}
+
+.dressing-room .dr-footer button,
+.dressing-room .dr-buttons button,
+.dressing-room .dr-section > header button,
+.dressing-room .dr-row > button,
+.dressing-room .dr-empty button {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+}
+
+.dressing-room .dr-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-13, 13px);
+}
+
+.dressing-room button.dr-primary {
+  border-color: var(--dr-accent);
+  font-weight: 600;
+}
+
+.dressing-room button.active {
+  border-color: var(--dr-accent);
+  box-shadow: inset 0 0 0 1px var(--dr-accent);
+}
+
+.dressing-room .dr-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.35;
+}
+
+.dressing-room .dr-warn {
+  color: var(--color-level-warning, #b8860b);
+  font-size: var(--font-size-12, 12px);
+}
+
+.dressing-room .dr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dressing-room .dr-row > span:first-child {
+  flex: 0 0 auto;
+}
+
+.dressing-room .dr-row > select,
+.dressing-room .dr-row > input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.dressing-room .dr-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dressing-room .dr-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dressing-room .dr-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dressing-room .dr-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--color-fieldset-border, var(--dr-line));
+  border-radius: 6px;
+}
+
+.dressing-room .dr-fields legend {
+  padding: 0 4px;
+  font-size: var(--font-size-12, 12px);
+  color: var(--color-text-secondary);
+}
+
+.dressing-room .dr-fields > label:not(.dr-check):not(.dr-slider):not(.dr-row) {
+  display: grid;
+  grid-template-columns: 1fr 84px 14px;
+  align-items: center;
+  gap: 6px;
+}
+
+.dressing-room .dr-fields > label > i {
+  font-style: normal;
+  color: var(--color-text-secondary);
+}
+
+.dressing-room .dr-slider {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.dressing-room .dr-slider output {
+  min-width: 2.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dressing-room .dr-link,
+.dressing-room .dr-icon {
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.4;
+}
+
+.dressing-room .dr-link:hover,
+.dressing-room .dr-icon:hover:not(:disabled) {
+  color: var(--color-text-primary);
+  background: var(--dr-soft);
+}
+
+.dressing-room .dr-icon.active {
+  color: var(--dr-accent);
+  box-shadow: none;
+}
+
+.dressing-room .dr-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+/* A chequerboard behind pictures, so transparency shows. */
+.dressing-room .dr-checker {
+  background-color: #8d8d8d;
+  background-image:
+    linear-gradient(45deg, #7c7c7c 25%, transparent 25%, transparent 75%, #7c7c7c 75%),
+    linear-gradient(45deg, #7c7c7c 25%, transparent 25%, transparent 75%, #7c7c7c 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 10px 10px;
+}
+
+/* ---- the stage: a base with its layers ---------------------------------------------------------------------------- */
+
+.dressing-room .dr-stage {
+  position: relative;
+  flex: none;
+}
+
+.dressing-room .dr-layer {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dressing-room .dr-layer.dr-base {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.dressing-room .dr-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  background: var(--dr-accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  touch-action: none;
+}
+
+.dressing-room .dr-handle.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.dressing-room .dr-handle.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.dressing-room .dr-handle.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.dressing-room .dr-handle.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+
+.dressing-room .dr-handle.dr-turn {
+  left: calc(50% - 7px);
+  top: -34px;
+  border-radius: 50%;
+  cursor: grab;
+}
+
+.dressing-room .dr-handle.dr-turn::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 12px;
+  width: 0;
+  height: 20px;
+  border-left: 1px dashed #fff;
+  filter: drop-shadow(0 0 1px #000);
+}
+
+/* ---- the dressing room -------------------------------------------------------------------------------------------- */
+
+.dressing-room .dr-preview {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.dressing-room .dr-preview .dr-stage {
+  /* As large as fits the preview, whichever side runs out first. */
+  width: min(100cqw, calc(100cqh * var(--w) / var(--h)));
+  aspect-ratio: var(--w) / var(--h);
+}
+
+.dressing-room .dr-frame {
+  position: absolute;
+  border: 1px dashed rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.dressing-room .dr-frame.editing {
+  border: 2px solid var(--dr-accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 0 9999px rgba(0, 0, 0, 0.4);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dressing-room .dr-slot h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--dr-line);
+  font-size: var(--font-size-14, 14px);
+}
+
+.dressing-room .dr-slot h4 > span {
+  flex: 1;
+}
+
+.dressing-room .dr-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dressing-room .dr-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 6px;
+}
+
+.dressing-room .dr-tile {
+  position: relative;
+}
+
+.dressing-room .dr-tile-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  padding: 4px;
+  line-height: 1.2;
+}
+
+.dressing-room .dr-tile-pick img {
+  width: 100%;
+  height: 72px;
+  border: 0;
+  border-radius: 3px;
+  /* The chequerboard's grey: dark hair reads on a dark theme, pale cloth on a light one. */
+  background: #8d8d8d;
+  object-fit: contain;
+}
+
+.dressing-room .dr-tile-pick span {
+  overflow: hidden;
+  font-size: var(--font-size-11, 11px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dressing-room .dr-tile.worn .dr-tile-pick {
+  border-color: var(--dr-accent);
+  box-shadow: inset 0 0 0 2px var(--dr-accent);
+  background: color-mix(in srgb, var(--dr-accent) 16%, transparent);
+}
+
+.dressing-room .dr-tile-fit {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.dressing-room .dr-tile:hover .dr-tile-fit,
+.dressing-room .dr-tile-fit:focus-visible {
+  opacity: 1;
+}
+
+.dressing-room .dr-badge {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  color: var(--color-level-warning, #d9a300);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+
+.dressing-room .dr-outfits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dressing-room .dr-outfits li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  border-radius: 4px;
+}
+
+.dressing-room .dr-outfits li.active {
+  background: color-mix(in srgb, var(--dr-accent) 16%, transparent);
+}
+
+.dressing-room .dr-outfit-name {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  justify-content: flex-start;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dressing-room .dr-outfit-name:hover {
+  background: var(--dr-soft);
+}
+
+/* ---- the fitting window ------------------------------------------------------------------------------------------- */
+
+.dressing-room .dr-viewport {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+}
+
+/* Centred while it fits, and scrollable to every edge once it doesn't. */
+.dressing-room .dr-viewport .dr-stage {
+  margin: auto;
+}
+
+.dressing-room .dr-box {
+  position: absolute;
+  outline: 1px dashed #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  cursor: move;
+  touch-action: none;
+}
+
+.dressing-room .dr-box:focus-visible {
+  outline: 2px solid var(--dr-accent);
+}
+
+/* ---- the import window -------------------------------------------------------------------------------------------- */
+
+.dressing-room .dr-import-view {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.dressing-room .dr-sheet {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--w) / var(--h)));
+  aspect-ratio: var(--w) / var(--h);
+}
+
+.dressing-room .dr-sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dressing-room .dr-import-view.seeding .dr-sheet {
+  cursor: crosshair;
+}
+
+.dressing-room .dr-import-view.seeding .dr-cut {
+  pointer-events: none;
+  opacity: 0.35;
+}
+
+.dressing-room .dr-cut {
+  position: absolute;
+  display: block;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--dr-accent);
+  border-radius: 2px;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.dressing-room .dr-cut:hover {
+  background: color-mix(in srgb, var(--dr-accent) 12%, transparent);
+}
+
+.dressing-room .dr-cut.selected {
+  border-color: #fff;
+  background: color-mix(in srgb, var(--dr-accent) 28%, transparent);
+}
+
+.dressing-room .dr-cut.off {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.7);
+  opacity: 0.6;
+}
+
+.dressing-room .dr-cut b,
+.dressing-room .dr-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--dr-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.dressing-room .dr-cut b {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+}
+
+.dressing-room .dr-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dressing-room .dr-items li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.dressing-room .dr-items li.selected {
+  background: color-mix(in srgb, var(--dr-accent) 18%, transparent);
+}
+
+.dressing-room .dr-items li.off input[type="text"],
+.dressing-room .dr-items li.off select {
+  opacity: 0.5;
+}
+
+.dressing-room .dr-num {
+  flex: none;
+  width: auto;
+  min-height: 0;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* ---- the library -------------------------------------------------------------------------------------------------- */
+
+.dressing-room .dr-library {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  padding: 14px 16px 20px;
+  overflow-y: auto;
+}
+
+.dressing-room .dr-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dressing-room .dr-section > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--dr-line);
+}
+
+.dressing-room .dr-section > header h3 {
+  flex: 1;
+  margin: 0;
+  border: 0;
+}
+
+.dressing-room .dr-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.dressing-room .dr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--dr-line);
+  border-radius: 6px;
+  background: var(--dr-soft);
+}
+
+.dressing-room .dr-thumb {
+  height: 130px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.dressing-room .dr-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+}
+
+.dressing-room .dr-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.dressing-room .dr-card-foot > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dressing-room .dr-card-buttons {
+  display: flex;
+  flex: none;
+}
+
+.dressing-room table.dr-slots {
+  margin: 0;
+}
+
+.dressing-room table.dr-slots th {
+  text-align: left;
+  font-weight: 600;
+}
+
+.dressing-room table.dr-slots td:nth-child(2) input {
+  width: 80px;
+}
+
+.dressing-room table.dr-slots td:last-child {
+  width: 32px;
+}
+
+/* The library button in the Actors sidebar. */
+.directory-header .header-actions .dressing-room-library {
+  flex: 0 0 auto;
+}

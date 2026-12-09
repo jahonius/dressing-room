@@ -1,0 +1,116 @@
+<section class="dr-window">
+  <div class="dr-library">
+
+    <section class="dr-section">
+      <header>
+        <h3>{{localize "DRESSINGROOM.Library.Bases"}}</h3>
+        <button type="button" data-action="addBase"><i class="fa-solid fa-plus"></i> {{localize "DRESSINGROOM.Library.AddBase"}}</button>
+      </header>
+      {{#if hasBase}}
+      <div class="dr-cards">
+        {{#each bases}}
+        <article class="dr-card" data-base="{{id}}">
+          <div class="dr-thumb dr-checker"><img src="{{src}}" alt="" loading="lazy"></div>
+          <input type="text" data-edit="name" value="{{name}}" aria-label="{{localize "DRESSINGROOM.Name"}}">
+          <div class="dr-card-foot">
+            <span class="dr-note">{{width}}×{{height}}</span>
+            <button type="button" class="dr-icon" data-action="deleteBase" data-tooltip="DRESSINGROOM.Library.DeleteBase" aria-label="{{localize "DRESSINGROOM.Library.DeleteBase"}}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </article>
+        {{/each}}
+      </div>
+      {{else}}
+      <p class="dr-note">{{localize "DRESSINGROOM.Library.NoBases"}}</p>
+      {{/if}}
+    </section>
+
+    <section class="dr-section">
+      <header>
+        <h3>{{localize "DRESSINGROOM.Library.Pieces"}}</h3>
+        {{#if unplaced}}
+        <button type="button" data-action="fitAll"><i class="fa-solid fa-up-down-left-right"></i> {{localize "DRESSINGROOM.Library.FitAll"}} ({{unplaced}})</button>
+        {{/if}}
+        <button type="button" data-action="importSheet"><i class="fa-solid fa-scissors"></i> {{localize "DRESSINGROOM.Library.ImportSheet"}}</button>
+      </header>
+      <p class="dr-note">{{localize "DRESSINGROOM.Library.PiecesHint"}}</p>
+
+      {{#each slots}}
+      <div class="dr-slot" data-slot="{{id}}">
+        <h4>
+          <span>{{name}}</span>
+          <button type="button" class="dr-link" data-action="addFile"><i class="fa-solid fa-file-circle-plus"></i> {{localize "DRESSINGROOM.Library.AddFile"}}</button>
+          <button type="button" class="dr-link" data-action="addFolder" data-tooltip="DRESSINGROOM.Library.AddFolderHint"><i class="fa-solid fa-folder-plus"></i> {{localize "DRESSINGROOM.Library.AddFolder"}}</button>
+        </h4>
+        {{#if count}}
+        <div class="dr-cards">
+          {{#each pieces}}
+          <article class="dr-card" data-piece="{{id}}">
+            <div class="dr-thumb dr-checker"><img src="{{src}}" alt="" loading="lazy"></div>
+            <input type="text" data-edit="name" value="{{name}}" aria-label="{{localize "DRESSINGROOM.Name"}}">
+            <select data-edit="slot" aria-label="{{localize "DRESSINGROOM.Slot.Label"}}">{{selectOptions @root.slotChoices selected=slot valueAttr="id" labelAttr="name"}}</select>
+            <div class="dr-card-foot">
+              {{#if unplaced}}
+              <span class="dr-warn" data-tooltip="{{localize "DRESSINGROOM.Library.NotPlacedOn"}} {{unplaced}}"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "DRESSINGROOM.Library.NotPlaced"}}</span>
+              {{else if aligned}}
+              <span class="dr-note" data-tooltip="DRESSINGROOM.Library.AlignedHint">{{localize "DRESSINGROOM.Library.Aligned"}}</span>
+              {{else}}
+              <span class="dr-note">{{size}}</span>
+              {{/if}}
+              <span class="dr-card-buttons">
+                {{#if @root.hasBase}}<button type="button" class="dr-icon" data-action="fitPiece" data-tooltip="DRESSINGROOM.Room.Fit" aria-label="{{localize "DRESSINGROOM.Room.Fit"}}"><i class="fa-solid fa-up-down-left-right"></i></button>{{/if}}
+                {{#if behind}}
+                <button type="button" class="dr-icon active" data-action="clearBehind" data-tooltip="DRESSINGROOM.Library.BehindClear" aria-label="{{localize "DRESSINGROOM.Library.BehindClear"}}"><i class="fa-solid fa-layer-group"></i></button>
+                {{else}}
+                <button type="button" class="dr-icon" data-action="pickBehind" data-tooltip="DRESSINGROOM.Library.BehindPick" aria-label="{{localize "DRESSINGROOM.Library.BehindPick"}}"><i class="fa-solid fa-layer-group"></i></button>
+                {{/if}}
+                <button type="button" class="dr-icon" data-action="deletePiece" data-tooltip="DRESSINGROOM.Library.DeletePiece" aria-label="{{localize "DRESSINGROOM.Library.DeletePiece"}}"><i class="fa-solid fa-trash"></i></button>
+              </span>
+            </div>
+          </article>
+          {{/each}}
+        </div>
+        {{/if}}
+      </div>
+      {{/each}}
+    </section>
+
+    <section class="dr-section">
+      <header>
+        <h3>{{localize "DRESSINGROOM.Library.Slots"}}</h3>
+        <button type="button" data-action="addSlot"><i class="fa-solid fa-plus"></i> {{localize "DRESSINGROOM.Library.AddSlot"}}</button>
+      </header>
+      <p class="dr-note">{{localize "DRESSINGROOM.Library.SlotsHint"}}</p>
+      <table class="dr-slots">
+        <thead>
+          <tr>
+            <th>{{localize "DRESSINGROOM.Name"}}</th>
+            <th>{{localize "DRESSINGROOM.Slot.Order"}}</th>
+            <th>{{localize "DRESSINGROOM.Slot.Multiple"}}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each slots}}
+          <tr data-slot-row="{{id}}">
+            <td><input type="text" data-edit="name" value="{{name}}" aria-label="{{localize "DRESSINGROOM.Name"}}"></td>
+            <td><input type="number" step="1" data-edit="z" value="{{z}}" aria-label="{{localize "DRESSINGROOM.Slot.Order"}}"></td>
+            <td><input type="checkbox" data-edit="multiple" {{#if multiple}}checked{{/if}} aria-label="{{localize "DRESSINGROOM.Slot.Multiple"}}"></td>
+            <td><button type="button" class="dr-icon" data-action="deleteSlot" {{#if count}}disabled data-tooltip="DRESSINGROOM.Slot.InUse"{{else}}data-tooltip="DRESSINGROOM.Slot.Delete"{{/if}} aria-label="{{localize "DRESSINGROOM.Slot.Delete"}}"><i class="fa-solid fa-trash"></i></button></td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    </section>
+
+    {{#if dressed}}
+    <section class="dr-section">
+      <header>
+        <h3>{{localize "DRESSINGROOM.Library.Characters"}}</h3>
+        <button type="button" data-action="redrawAll"><i class="fa-solid fa-rotate"></i> {{localize "DRESSINGROOM.Library.RedrawAll"}} ({{dressed}})</button>
+      </header>
+      <p class="dr-note">{{localize "DRESSINGROOM.Library.RedrawHint"}}</p>
+    </section>
+    {{/if}}
+
+  </div>
+</section>

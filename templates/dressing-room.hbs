@@ -1,0 +1,115 @@
+<section class="dr-window">
+{{#unless hasBase}}
+  <div class="dr-empty">
+    <i class="fa-solid fa-person fa-3x"></i>
+    <p>{{localize "DRESSINGROOM.Room.NoBase"}}</p>
+    {{#if isGM}}
+    <button type="button" data-action="library"><i class="fa-solid fa-book-open"></i> {{localize "DRESSINGROOM.Library.Open"}}</button>
+    {{else}}
+    <p class="dr-note">{{localize "DRESSINGROOM.Room.AskGM"}}</p>
+    {{/if}}
+  </div>
+{{else}}
+  <div class="dr-room-main">
+    <div class="dr-preview dr-checker">
+      <div class="dr-stage" style="--w: {{base.width}}; --h: {{base.height}};">
+        {{#each layers}}<img class="dr-layer" src="{{src}}" style="{{style}}" alt="" draggable="false">{{/each}}
+        {{#if tokenFrame}}
+        <div class="dr-frame {{#if framing}}editing{{/if}}" data-frame style="{{frameStyle}}">
+          {{#if framing}}<span class="dr-handle se" data-handle="se"></span>{{/if}}
+        </div>
+        {{/if}}
+      </div>
+    </div>
+
+    <aside class="dr-panel">
+      {{#if manyBases}}
+      <label class="dr-row">
+        <span>{{localize "DRESSINGROOM.Base"}}</span>
+        <select name="base">
+          {{#each bases}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+      </label>
+      {{/if}}
+
+      {{#if noPieces}}
+      <p class="dr-note">{{localize "DRESSINGROOM.Room.NoPieces"}}</p>
+      {{/if}}
+
+      {{#each slots}}
+      <section class="dr-slot" data-slot="{{id}}">
+        <h4>
+          <span>{{name}}</span>
+          {{#unless empty}}<button type="button" class="dr-link" data-action="clearSlot">{{localize "DRESSINGROOM.Room.TakeOff"}}</button>{{/unless}}
+        </h4>
+        <div class="dr-tiles">
+          {{#each pieces}}
+          <div class="dr-tile {{#if worn}}worn{{/if}}" data-piece="{{id}}">
+            <button type="button" class="dr-tile-pick" data-action="wear" aria-pressed="{{worn}}" data-tooltip="{{name}}">
+              <img src="{{src}}" alt="" loading="lazy" draggable="false">
+              <span>{{name}}</span>
+            </button>
+            {{#unless fitted}}<i class="dr-badge fa-solid fa-triangle-exclamation" data-tooltip="DRESSINGROOM.Room.NotFitted"></i>{{/unless}}
+            {{#if @root.isGM}}<button type="button" class="dr-tile-fit" data-action="fit" data-tooltip="DRESSINGROOM.Room.Fit" aria-label="{{localize "DRESSINGROOM.Room.Fit"}}"><i class="fa-solid fa-up-down-left-right"></i></button>{{/if}}
+          </div>
+          {{/each}}
+        </div>
+      </section>
+      {{/each}}
+
+      <section class="dr-slot">
+        <h4>
+          <span>{{localize "DRESSINGROOM.Room.Outfits"}}</span>
+          <button type="button" class="dr-link" data-action="saveOutfit"><i class="fa-solid fa-plus"></i> {{localize "DRESSINGROOM.Room.SaveOutfit"}}</button>
+        </h4>
+        {{#if outfits.length}}
+        <ul class="dr-outfits">
+          {{#each outfits}}
+          <li data-outfit="{{id}}" class="{{#if active}}active{{/if}}">
+            <button type="button" class="dr-outfit-name" data-action="tryOutfit" data-tooltip="DRESSINGROOM.Room.TryOutfit">{{name}}</button>
+            <button type="button" class="dr-icon" data-action="wearOutfit" data-tooltip="DRESSINGROOM.Room.WearOutfit" aria-label="{{localize "DRESSINGROOM.Room.WearOutfit"}}"><i class="fa-solid fa-check"></i></button>
+            <button type="button" class="dr-icon" data-action="deleteOutfit" data-tooltip="DRESSINGROOM.Room.DeleteOutfit" aria-label="{{localize "DRESSINGROOM.Room.DeleteOutfit"}}"><i class="fa-solid fa-trash"></i></button>
+          </li>
+          {{/each}}
+        </ul>
+        {{else}}
+        <p class="dr-note">{{localize "DRESSINGROOM.Room.NoOutfits"}}</p>
+        {{/if}}
+      </section>
+
+      <section class="dr-slot">
+        <h4><span>{{localize "DRESSINGROOM.Room.Token"}}</span></h4>
+        <label class="dr-row">
+          <span>{{localize "DRESSINGROOM.Room.TokenShows"}}</span>
+          <select name="tokenMode">
+            <option value="frame" {{#if tokenFrame}}selected{{/if}}>{{localize "DRESSINGROOM.Room.TokenFrame"}}</option>
+            <option value="figure" {{#unless tokenFrame}}selected{{/unless}}>{{localize "DRESSINGROOM.Room.TokenFigure"}}</option>
+          </select>
+        </label>
+        {{#if tokenFrame}}
+        <div class="dr-buttons">
+          <button type="button" data-action="frame" class="{{#if framing}}active{{/if}}"><i class="fa-solid fa-crop-simple"></i>
+            {{#if framing}}{{localize "DRESSINGROOM.Room.FrameDone"}}{{else}}{{localize "DRESSINGROOM.Room.FrameAdjust"}}{{/if}}</button>
+          {{#if ownFrame}}
+          <button type="button" data-action="resetFrame">{{localize "DRESSINGROOM.Room.FrameReset"}}</button>
+          {{#if isGM}}<button type="button" data-action="frameDefault" data-tooltip="DRESSINGROOM.Room.FrameDefaultHint">{{localize "DRESSINGROOM.Room.FrameDefault"}}</button>{{/if}}
+          {{/if}}
+        </div>
+        {{#if framing}}<p class="dr-note">{{localize "DRESSINGROOM.Room.FrameHelp"}}</p>{{/if}}
+        {{/if}}
+      </section>
+    </aside>
+  </div>
+
+  <footer class="dr-footer">
+    {{#if isGM}}<button type="button" data-action="library"><i class="fa-solid fa-book-open"></i> {{localize "DRESSINGROOM.Library.Open"}}</button>{{/if}}
+    <span class="dr-status">
+      {{#if busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Room.Working"}}
+      {{else if changed}}{{localize "DRESSINGROOM.Room.Unapplied"}}
+      {{else if shown}}<i class="fa-solid fa-check"></i> {{localize "DRESSINGROOM.Room.UpToDate"}}{{/if}}
+    </span>
+    {{#if dressed}}<button type="button" data-action="restore" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Room.Restore"}}</button>{{/if}}
+    <button type="button" class="dr-primary" data-action="apply" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-check"></i> {{localize "DRESSINGROOM.Room.Apply"}}</button>
+  </footer>
+{{/unless}}
+</section>
