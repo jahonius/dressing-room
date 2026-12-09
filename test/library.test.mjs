@@ -137,3 +137,23 @@ test('startingFit: a sibling from the same sheet gives the scale, a slot neighbo
   assert.equal(startingFit(lib, lib.pieces.hat, base).w, 1, 'nothing to go by: as large as fits');
   assert.deepEqual(startingFit(lib, lib.pieces.full, base), { ...FULL });
 });
+
+test('a piece keeps the picture it had before erasing, and only when it differs', () => {
+  const lib = cleanLibrary({
+    bases: { b: { src: 'b.webp', width: 100, height: 200 } },
+    pieces: {
+      erased: { name: 'Erased', slot: 'hair', src: 'pieces/erased-2.webp', original: 'pieces/erased-1.webp' },
+      plain: { name: 'Plain', slot: 'hair', src: 'pieces/plain.webp' },
+      same: { name: 'Same', slot: 'hair', src: 'pieces/same.webp', original: 'pieces/same.webp' },
+      odd: { name: 'Odd', slot: 'hair', src: 'pieces/odd.webp', original: 7 }
+    }
+  });
+  assert.equal(lib.pieces.erased.original, 'pieces/erased-1.webp');
+  assert.equal(lib.pieces.plain.original, null);
+  assert.equal(lib.pieces.same.original, null);
+  assert.equal(lib.pieces.odd.original, null);
+  // The look is drawn from the erased picture.
+  const layers = lookLayers(lib, { base: 'b', wear: ['erased'], tokenMode: 'frame', tokenFrame: null });
+  assert.ok(layers.some((l) => l.src === 'pieces/erased-2.webp'));
+  assert.ok(!layers.some((l) => l.src === 'pieces/erased-1.webp'));
+});

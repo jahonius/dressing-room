@@ -26,7 +26,7 @@ function fail(message) {
 }
 
 // What Foundry needs. The tests and tools stay out.
-const INCLUDE = ['module.json', 'README.md', 'CHANGELOG.md', 'scripts', 'templates', 'styles', 'lang'];
+const INCLUDE = ['module.json', 'LICENSE', 'README.md', 'CHANGELOG.md', 'scripts', 'templates', 'styles', 'lang'];
 
 /* ---- the manifest ---------------------------------------------------------------------------------------------- */
 
@@ -66,7 +66,7 @@ const files = new Set(run('unzip', ['-Z1', zipPath]).split('\n').filter((f) => !
 const missing = new Set();
 const need = (file, from) => { if (!files.has(file)) missing.add(`${file} (${from})`); };
 for (const f of [...manifest.esmodules, ...manifest.styles, ...manifest.languages.map((l) => l.path)]) need(f, 'module.json');
-for (const key of ['readme', 'changelog']) if (manifest[key]) need(manifest[key], `module.json "${key}"`);
+for (const key of ['readme', 'changelog', 'license']) if (manifest[key]) need(manifest[key], `module.json "${key}"`);
 const own = new RegExp(`modules/${manifest.id}/([\\w./-]+\\.\\w+)`, 'g');
 for (const f of files) {
   if (!/\.(mjs|js|hbs|html|css|json)$/.test(f)) continue;

@@ -12,6 +12,7 @@ import { FLAG, MODULE_ID, SETTING, loc } from './constants.mjs';
 import * as fit from './core/fit.mjs';
 import * as libraryCore from './core/library.mjs';
 import * as matte from './core/matte.mjs';
+import * as paint from './core/paint.mjs';
 import * as segment from './core/segment.mjs';
 import { applyLook, bake, dressedActors, isStale, listen, removeLook, requestBake, sweep } from './bake.mjs';
 import { canDress, getLibrary, getLook, getOutfits, libraryChanged, updateLibrary } from './store.mjs';
@@ -167,7 +168,7 @@ const api = {
   library: () => Library.open(),
   /** Open the import window (GM): `{ as: 'sheet'|'piece'|'base', slot, src }`. */
   import: (options) => Importer.open(options),
-  /** Open the fitting window (GM): `{ pieces: [ids], base }`. */
+  /** Open the fitting window (GM): `{ pieces: [ids], base, erase }`; `erase: true` opens it with the eraser out. */
   fit: (options) => FitEditor.open(options),
 
   /** The library: `{ slots, bases, pieces }`. */
@@ -227,7 +228,7 @@ const api = {
   canDress,
 
   /** The image processing and data functions, for scripts. */
-  core: { fit, library: libraryCore, matte, segment },
+  core: { fit, library: libraryCore, matte, paint, segment },
   FLAG,
   MODULE_ID
 };

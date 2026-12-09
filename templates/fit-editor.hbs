@@ -12,6 +12,8 @@
         <span class="dr-handle se" data-handle="se"></span>
         <span class="dr-handle sw" data-handle="sw"></span>
       </div>
+      <span class="dr-pin" data-pin hidden data-tooltip="DRESSINGROOM.Fit.PinDrag"></span>
+      <span class="dr-brush" data-brush hidden></span>
     </div>
   </div>
 
@@ -19,9 +21,10 @@
     <header>
       <h3>{{piece.name}}</h3>
       {{#if progress}}<p class="dr-note">{{progress}}</p>{{/if}}
-      <p class="dr-note">{{#if placed}}{{localize "DRESSINGROOM.Fit.Placed"}}{{else}}{{localize "DRESSINGROOM.Fit.NotPlaced"}}{{/if}}</p>
+      <p class="dr-note" data-mode="place">{{#if placed}}{{localize "DRESSINGROOM.Fit.Placed"}}{{else}}{{localize "DRESSINGROOM.Fit.NotPlaced"}}{{/if}}</p>
     </header>
 
+    <div class="dr-mode" data-mode="place">
     {{#if manyBases}}
     <label class="dr-row">
       <span>{{localize "DRESSINGROOM.Base"}}</span>
@@ -41,9 +44,19 @@
       <label class="dr-check"><input type="checkbox" name="lock" {{#if lock}}checked{{/if}}> {{localize "DRESSINGROOM.Fit.Lock"}}</label>
     </fieldset>
 
+    <fieldset class="dr-fields">
+      <legend>{{localize "DRESSINGROOM.Fit.PinTitle"}}</legend>
+      <div class="dr-buttons">
+        <button type="button" data-action="pin"><i class="fa-solid fa-thumbtack"></i> <span>{{localize "DRESSINGROOM.Fit.Pin"}}</span></button>
+        <button type="button" data-action="unpin" hidden>{{localize "DRESSINGROOM.Fit.Unpin"}}</button>
+      </div>
+      <p class="dr-note" data-pin-note>{{localize "DRESSINGROOM.Fit.PinOff"}}</p>
+    </fieldset>
+
     <div class="dr-buttons">
       <button type="button" data-action="flip"><i class="fa-solid fa-left-right"></i> {{localize "DRESSINGROOM.Fit.Flip"}}</button>
       <button type="button" data-action="reset"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Fit.Reset"}}</button>
+      <button type="button" data-action="erase" data-tooltip="DRESSINGROOM.Erase.OpenHint"><i class="fa-solid fa-eraser"></i> {{localize "DRESSINGROOM.Erase.Open"}}</button>
     </div>
 
     {{#if others.length}}
@@ -55,6 +68,23 @@
       </select>
     </label>
     {{/if}}
+    </div>
+
+    <div class="dr-mode" data-mode="erase" hidden>
+    <fieldset class="dr-fields">
+      <legend>{{localize "DRESSINGROOM.Erase.Title"}}</legend>
+      <div class="dr-buttons">
+        <button type="button" data-action="toolErase" class="active"><i class="fa-solid fa-eraser"></i> {{localize "DRESSINGROOM.Erase.Rub"}}</button>
+        <button type="button" data-action="toolRestore"><i class="fa-solid fa-paintbrush"></i> {{localize "DRESSINGROOM.Erase.Restore"}}</button>
+      </div>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Erase.Size"}}</span><input type="range" name="brush" min="2" max="200" step="1"></label>
+      <div class="dr-buttons">
+        <button type="button" data-action="undoStroke"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Erase.Undo"}}</button>
+        <button type="button" data-action="restoreAll">{{localize "DRESSINGROOM.Erase.RestoreAll"}}</button>
+      </div>
+    </fieldset>
+    <p class="dr-note">{{localize "DRESSINGROOM.Erase.Help"}}</p>
+    </div>
 
     <fieldset class="dr-fields">
       <legend>{{localize "DRESSINGROOM.Fit.View"}}</legend>
@@ -66,13 +96,20 @@
       </div>
     </fieldset>
 
-    <p class="dr-note">{{localize "DRESSINGROOM.Fit.Help"}}</p>
+    <p class="dr-note" data-mode="place">{{localize "DRESSINGROOM.Fit.Help"}}</p>
   </aside>
 </div>
 
 <footer class="dr-footer">
-  {{#unless last}}<button type="button" data-action="skip">{{localize "DRESSINGROOM.Fit.Skip"}}</button>{{/unless}}
-  <button type="button" class="dr-primary" data-action="save"><i class="fa-solid fa-check"></i>
-    {{#if last}}{{localize "DRESSINGROOM.Fit.Save"}}{{else}}{{localize "DRESSINGROOM.Fit.SaveNext"}}{{/if}}</button>
+  <div class="dr-footer-set" data-mode="place">
+    {{#unless last}}<button type="button" data-action="skip">{{localize "DRESSINGROOM.Fit.Skip"}}</button>{{/unless}}
+    <button type="button" class="dr-primary" data-action="save"><i class="fa-solid fa-check"></i>
+      {{#if last}}{{localize "DRESSINGROOM.Fit.Save"}}{{else}}{{localize "DRESSINGROOM.Fit.SaveNext"}}{{/if}}</button>
+  </div>
+  <div class="dr-footer-set" data-mode="erase" hidden>
+    <button type="button" data-action="cancelErasing">{{localize "DRESSINGROOM.Erase.Cancel"}}</button>
+    <button type="button" class="dr-primary" data-action="saveErasing"><i class="fa-solid fa-check"></i> {{localize "DRESSINGROOM.Erase.Save"}}</button>
+    <span class="dr-status" data-saving hidden><i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Erase.Saving"}}</span>
+  </div>
 </footer>
 </section>

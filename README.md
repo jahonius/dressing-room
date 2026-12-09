@@ -36,6 +36,11 @@ drawing program at the base's canvas size with a transparent background, and not
 in the fitting window: drag to move, drag a corner or use the wheel to size, turn, mirror, stretch. The placement is
 stored as fractions of the base canvas, so it holds if the files are later replaced at another resolution.
 
+To fit one part of a piece to the figure (a collar to the neck, a waistline to the waist), **pin** it: *Pin a spot*,
+then click that spot of the piece. Move the piece until the spot sits where it belongs; from then on sizing, turning
+and mirroring happen around the pin, so the spot stays put while the rest of the piece is fitted. Drag the pin to hold
+another spot, or remove it to size the piece about its middle again.
+
 ## Getting started (GM)
 
 Open the library from the **Dressing Room** button at the top of the Actors sidebar (or Game Settings → Dressing Room).
@@ -53,6 +58,12 @@ Open the library from the **Dressing Room** button at the top of the Actors side
      *Join parts within*; *Join* and *Split* fix what the automatic grouping got wrong.
 3. **Place the pieces** that weren't drawn on the base's canvas. The fitting window opens on them after an import.
    Pieces from one sheet are drawn at one scale, so after the first is placed the rest start at the right size.
+4. **Erase what should not show.** A piece cut from a sheet sometimes carries part of the model it was drawn on (a
+   neck inside a collar, a shadow). *Erase parts* in the fitting window, or the eraser button on the piece's card in
+   the library, turns the pointer into a brush over the piece as it sits on the figure: drag to rub parts out, *Bring
+   back* to paint them in again, `Ctrl+Z` to undo a stroke, `[` and `]` to size the brush. *Save the picture* writes a
+   new file and redraws every character wearing the piece. The first picture is kept, so anything erased can be
+   brought back later, and *Bring everything back* returns the piece to it.
 
 ## Dressing a character
 
@@ -104,7 +115,7 @@ await dr.refresh(actor, { force: true });    // draw the pictures again
 ```
 
 `actor` can be an Actor, a Token, or an actor's id or name. `dr.getLibrary()` returns the bases, slots and pieces;
-`dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths).
+`dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths, the eraser's brush).
 
 ## Where things are kept
 
@@ -121,7 +132,13 @@ No build step. `scripts/core/` is the image processing and data model, free of F
 npm test                                             # the core's unit tests (node --test)
 node tools/headless.mjs tools/scenarios/smoke.mjs    # the whole flow through the windows, in a headless Foundry
 node tools/headless.mjs tools/scenarios/more.mjs     # then: outfits, tokens on a scene, a player's seat, redrawing
+node tools/headless.mjs tools/scenarios/edit.mjs     # then: the pin and the eraser, with the mouse
 ```
 
 `tools/headless.mjs` starts a Foundry of its own on a spare port with a data folder of its own (its header lists the
-settings), so it never touches a world you play in. `more.mjs` uses the library `smoke.mjs` leaves behind.
+settings), so it never touches a world you play in. `more.mjs` and `edit.mjs` use the library `smoke.mjs` leaves
+behind.
+
+## Licence
+
+[MIT](LICENSE).

@@ -46,6 +46,7 @@ export class Library extends HandlebarsApplicationMixin(ApplicationV2) {
       addFile: Library.#onAddFile,
       addFolder: Library.#onAddFolder,
       fitPiece: Library.#onFitPiece,
+      erasePiece: Library.#onErasePiece,
       fitAll: Library.#onFitAll,
       pickBehind: Library.#onPickBehind,
       clearBehind: Library.#onClearBehind,
@@ -189,12 +190,13 @@ export class Library extends HandlebarsApplicationMixin(ApplicationV2) {
     }));
     const added = [];
     await updateLibrary((library) => {
-      const known = new Set(Object.values(library.pieces).map((p) => p.src));
+      // A piece's file is the one it was added from, even after parts of its picture were erased.
+      const known = new Set(Object.values(library.pieces).flatMap((p) => [p.src, p.original]).filter(Boolean));
       for (const file of sized) {
         if (!file || known.has(file.src)) continue;
         const name = nameFromFile(file.src) || loc('Piece');
         const id = uniqueId(name, library.pieces, 'piece');
-        library.pieces[id] = { id, name, slot: slotId, src: file.src, behind: backs.get(baseName(file.src).toLowerCase()) ?? null, width: file.width, height: file.height, origin: null, fits: {} };
+        library.pieces[id] = { id, name, slot: slotId, src: file.src, original: null, behind: backs.get(baseName(file.src).toLowerCase()) ?? null, width: file.width, height: file.height, origin: null, fits: {} };
         added.push(id);
       }
     });
@@ -240,6 +242,10 @@ export class Library extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onFitPiece(event, target) {
     FitEditor.open({ pieces: [target.closest('[data-piece]').dataset.piece] });
+  }
+
+  static #onErasePiece(event, target) {
+    FitEditor.open({ pieces: [target.closest('[data-piece]').dataset.piece], erase: true });
   }
 
   static #onFitAll() {

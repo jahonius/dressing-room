@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FULL, cleanFit, cleanFrame, coverPosition, defaultFit, defaultTokenFrame, fitBox, fitCorners, fitLike, fitMatrix, framePlan, padFrame, pointInFrame, proportionalHeight, sameCanvas, unionBox } from '../scripts/core/fit.mjs';
+import { FULL, cleanFit, cleanFrame, coverPosition, defaultFit, defaultTokenFrame, fitBox, fitCorners, fitLike, fitMatrix, fitWithPointAt, framePlan, layerPoint, padFrame, pointInFrame, pointOnLayer, proportionalHeight, sameCanvas, unionBox } from '../scripts/core/fit.mjs';
 
 const base = { width: 900, height: 1600 };
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
@@ -96,4 +96,47 @@ test('coverPosition centres a point of a tall image in a squat box', () => {
   assert.deepEqual(coverPosition({ x: 0.5, y: 1 }, image, box), { x: 50, y: 100 });
   assert.deepEqual(pointInFrame({ x: 0.5, y: 0.2 }, { x: 0.25, y: 0.1, w: 0.5, h: 0.4 }), { x: 0.5, y: 0.25 });
   assert.deepEqual(pointInFrame({ x: 2, y: -1 }, { x: 0, y: 0, w: 1, h: 1 }), { x: 1, y: 0 });
+});
+
+test('layerPoint agrees with the matrix that draws the layer, mirrored and turned', () => {
+  const layer = { width: 300, height: 500 };
+  for (const fit of [{ x: 0.4, y: 0.3, w: 0.5, h: 0.6, rot: 0, flip: false }, { x: 0.55, y: 0.45, w: 0.3, h: 0.7, rot: 25, flip: true }, { x: 0.5, y: 0.5, w: 1.2, h: 0.4, rot: -110, flip: false }]) {
+    const [a, b, c, d, e, f] = fitMatrix(fit, layer, 1000, 2000);
+    for (const point of [{ u: 0, v: 0 }, { u: 1, v: 0 }, { u: 0.3, v: 0.8 }, { u: 0.5, v: 0.5 }]) {
+      const px = point.u * layer.width;
+      const py = point.v * layer.height;
+      const at = layerPoint(fit, point, 1000, 2000);
+      near(at.x * 1000, a * px + c * py + e, 1e-6);
+      near(at.y * 2000, b * px + d * py + f, 1e-6);
+      // And back again.
+      const back = pointOnLayer(fit, at, 1000, 2000);
+      near(back.u, point.u, 1e-9);
+      near(back.v, point.v, 1e-9);
+    }
+  }
+  // The centre of the layer is the fit's own centre.
+  assert.deepEqual(layerPoint({ x: 0.3, y: 0.7, w: 0.2, h: 0.2, rot: 40, flip: true }, { u: 0.5, v: 0.5 }, 800, 600), { x: 0.3, y: 0.7 });
+});
+
+test('fitWithPointAt holds a pinned point still through sizing, turning and mirroring', () => {
+  const W = 1000;
+  const H = 2000;
+  const start = { x: 0.5, y: 0.4, w: 0.4, h: 0.5, rot: 10, flip: false };
+  const pin = { u: 0.5, v: 0.1 };   // a collar, near the top
+  const held = layerPoint(start, pin, W, H);
+  for (const change of [{ w: 0.6, h: 0.75 }, { w: 0.2 }, { rot: -35 }, { flip: true }, { w: 0.9, h: 0.3, rot: 170, flip: true }]) {
+    const next = fitWithPointAt({ ...start, ...change }, pin, held, W, H);
+    const now = layerPoint(next, pin, W, H);
+    near(now.x, held.x, 1e-12);
+    near(now.y, held.y, 1e-12);
+    // Only the position was touched.
+    for (const k of ['w', 'h', 'rot', 'flip']) assert.equal(next[k], cleanFit({ ...start, ...change })[k]);
+  }
+  // Growing a piece pinned near its top pushes its centre down, not up.
+  const grown = fitWithPointAt({ ...start, rot: 0, w: 0.8, h: 1 }, pin, layerPoint({ ...start, rot: 0 }, pin, W, H), W, H);
+  assert.ok(grown.y > start.y);
+  // With the pin in the very middle, nothing moves.
+  const middle = fitWithPointAt({ ...start, w: 0.9, rot: 77 }, { u: 0.5, v: 0.5 }, { x: start.x, y: start.y }, W, H);
+  near(middle.x, start.x, 1e-12);
+  near(middle.y, start.y, 1e-12);
 });

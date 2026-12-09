@@ -138,6 +138,57 @@ export function fitMatrix(fit, layer, width, height) {
 }
 
 /**
+ * Where a point of a placed layer falls on the canvas.
+ * @param {object} fit
+ * @param {{u: number, v: number}} point  The point as fractions of the layer image: 0,0 is its top-left corner, 1,1 its
+ *   bottom-right (of the image itself, before the mirror).
+ * @param {number} width   The canvas' width in pixels.
+ * @param {number} height  The canvas' height in pixels.
+ * @returns {{x: number, y: number}} Fractions of the canvas.
+ */
+export function layerPoint(fit, point, width, height) {
+  const f = cleanFit(fit);
+  const dx = (point.u - 0.5) * f.w * width * (f.flip ? -1 : 1);
+  const dy = (point.v - 0.5) * f.h * height;
+  const rad = (f.rot * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return { x: f.x + (dx * cos - dy * sin) / width, y: f.y + (dx * sin + dy * cos) / height };
+}
+
+/**
+ * The reverse of `layerPoint`: which point of a placed layer lies under a point of the canvas. Outside the layer the
+ * result is outside 0–1.
+ * @param {object} fit
+ * @param {{x: number, y: number}} point  Fractions of the canvas.
+ * @returns {{u: number, v: number}} Fractions of the layer image.
+ */
+export function pointOnLayer(fit, point, width, height) {
+  const f = cleanFit(fit);
+  const px = (point.x - f.x) * width;
+  const py = (point.y - f.y) * height;
+  const rad = (f.rot * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const lx = px * cos + py * sin;
+  const ly = -px * sin + py * cos;
+  return { u: (lx / (f.w * width)) * (f.flip ? -1 : 1) + 0.5, v: ly / (f.h * height) + 0.5 };
+}
+
+/**
+ * Move a fit so that a point of the layer lies on a given point of the canvas. Its size, turn and mirror are kept:
+ * this is what holds a pinned spot still while the layer is sized or turned around it.
+ * @param {object} fit
+ * @param {{u: number, v: number}} point   The point of the layer.
+ * @param {{x: number, y: number}} target  Where it should be, as fractions of the canvas.
+ */
+export function fitWithPointAt(fit, point, target, width, height) {
+  const f = cleanFit(fit);
+  const now = layerPoint(f, point, width, height);
+  return { ...f, x: f.x + target.x - now.x, y: f.y + target.y - now.y };
+}
+
+/**
  * A token's starting frame for a base: a square over the top of the figure, as wide as the figure (head and
  * shoulders for a standing figure), the whole canvas' width at most.
  * @param {{x: number, y: number, w: number, h: number}|null} bounds  The figure's box on the canvas, as fractions.

@@ -360,7 +360,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       taken.add(id);
       const blob = await encode(canvasOf(cut.data, cut.width, cut.height));
       const src = await upload(blob, `${storageRoot()}/pieces/${item.slot}`, `${id}-${foundry.utils.randomID(6)}`);
-      records.push({ id, name, slot: item.slot, src, behind: null, width: cut.width, height: cut.height, origin, fits: {} });
+      records.push({ id, name, slot: item.slot, src, original: null, behind: null, width: cut.width, height: cut.height, origin, fits: {} });
     }
     if (!records.length) throw new Error(loc('Import.Nothing'));
     await updateLibrary((lib) => {
@@ -390,7 +390,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     const id = uniqueId(name, library.pieces, 'piece');
     const src = await upload(blob, `${storageRoot()}/pieces/${this.slot}`, `${id}-${foundry.utils.randomID(6)}`);
     await updateLibrary((lib) => {
-      lib.pieces[id] = { id, name, slot: this.slot, src, behind: null, width, height, origin: null, fits: {} };
+      lib.pieces[id] = { id, name, slot: this.slot, src, original: null, behind: null, width, height, origin: null, fits: {} };
     });
     ui.notifications.info(fmt('Import.DonePieces', { n: 1 }));
     // A piece drawn on a base's canvas needs no placing.

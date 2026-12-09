@@ -6,14 +6,15 @@
  *   version: 1,
  *   slots:  [{ id, name, z, multiple }],                 // z: drawing order; the base is 0, below 0 is behind it
  *   bases:  { [id]: { id, name, src, width, height, bounds, token } },
- *   pieces: { [id]: { id, name, slot, src, behind, width, height, origin, fits: { [baseId]: fit } } }
+ *   pieces: { [id]: { id, name, slot, src, original, behind, width, height, origin, fits: { [baseId]: fit } } }
  * }
  * look = { base, wear: [pieceId…], tokenMode: 'frame'|'figure', tokenFrame: frame|null }
  * ```
  * `bounds` is the figure's box on the base canvas and `token` the base's usual token frame, both as fractions of the
  * canvas (see fit.mjs). A piece's `behind` is an optional second image drawn under the base with the same fit (the
  * back of a cloak, hair that falls behind the shoulders). Its `origin` names the sheet it was cut from: pieces of one
- * sheet are drawn at one scale, which gives the next of them a good starting fit.
+ * sheet are drawn at one scale, which gives the next of them a good starting fit. Its `original` is the picture it had
+ * before parts of it were erased (null when nothing was): what erasing can bring back.
  */
 import { cleanFit, cleanFrame, defaultFit, defaultTokenFrame, fitLike, proportionalHeight, sameCanvas } from './fit.mjs';
 
@@ -76,6 +77,7 @@ export function cleanLibrary(raw) {
       name: String(p.name ?? id),
       slot: lib.slots.some((s) => s.id === p.slot) ? p.slot : lib.slots[0].id,
       src: p.src,
+      original: typeof p.original === 'string' && p.original && p.original !== p.src ? p.original : null,
       behind: typeof p.behind === 'string' && p.behind ? p.behind : null,
       width: size(p.width),
       height: size(p.height),

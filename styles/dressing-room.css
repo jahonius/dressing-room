@@ -472,6 +472,74 @@
   outline: 2px solid var(--dr-accent);
 }
 
+/* Whatever the theme does with buttons and images, something hidden is hidden. */
+.dressing-room [hidden] {
+  display: none !important;
+}
+
+.dressing-room .dr-mode {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.dressing-room .dr-footer-set {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The pin: a ring around the spot it holds, so the spot itself stays in view. */
+.dressing-room .dr-pin {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dr-accent) 35%, transparent);
+  box-shadow: 0 0 0 2px var(--dr-accent), 0 0 0 3px rgba(0, 0, 0, 0.6);
+  cursor: grab;
+  touch-action: none;
+}
+
+.dressing-room .dr-pin::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 2px);
+  top: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8);
+}
+
+.dressing-room .dr-viewport.pinning,
+.dressing-room .dr-viewport.pinning .dr-box,
+.dressing-room .dr-viewport.pinning .dr-pin {
+  cursor: crosshair;
+}
+
+/* The eraser: the piece is rubbed, not moved. */
+.dressing-room .dr-box.painting {
+  outline-style: dotted;
+  cursor: crosshair;
+}
+
+.dressing-room .dr-box.painting .dr-handle {
+  display: none;
+}
+
+.dressing-room .dr-brush {
+  position: absolute;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+
 /* ---- the import window -------------------------------------------------------------------------------------------- */
 
 .dressing-room .dr-import-view {

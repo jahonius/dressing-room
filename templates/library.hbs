@@ -57,7 +57,8 @@
               <span class="dr-note">{{size}}</span>
               {{/if}}
               <span class="dr-card-buttons">
-                {{#if @root.hasBase}}<button type="button" class="dr-icon" data-action="fitPiece" data-tooltip="DRESSINGROOM.Room.Fit" aria-label="{{localize "DRESSINGROOM.Room.Fit"}}"><i class="fa-solid fa-up-down-left-right"></i></button>{{/if}}
+                {{#if @root.hasBase}}<button type="button" class="dr-icon" data-action="fitPiece" data-tooltip="DRESSINGROOM.Room.Fit" aria-label="{{localize "DRESSINGROOM.Room.Fit"}}"><i class="fa-solid fa-up-down-left-right"></i></button>
+                <button type="button" class="dr-icon {{#if original}}active{{/if}}" data-action="erasePiece" data-tooltip="{{#if original}}DRESSINGROOM.Library.Erased{{else}}DRESSINGROOM.Library.ErasePiece{{/if}}" aria-label="{{localize "DRESSINGROOM.Library.ErasePiece"}}"><i class="fa-solid fa-eraser"></i></button>{{/if}}
                 {{#if behind}}
                 <button type="button" class="dr-icon active" data-action="clearBehind" data-tooltip="DRESSINGROOM.Library.BehindClear" aria-label="{{localize "DRESSINGROOM.Library.BehindClear"}}"><i class="fa-solid fa-layer-group"></i></button>
                 {{else}}
