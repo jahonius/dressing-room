@@ -10,8 +10,9 @@
  *
  * Settings (environment variables):
  *   FOUNDRY_APP      the Foundry installation (the folder with main.mjs); default ~/.foundryvtt
- *   FOUNDRY_DATA     a data folder to copy the licence from; default ~/FoundryVTT-Data, ~/.local/share/FoundryVTT
- *                    (the first with Config/license.json), or the one the rig already has from an earlier run
+ *   FOUNDRY_DATA     a data folder to copy the licence from (its Config/license.json); needed the first time unless
+ *                    Foundry's data is in ~/FoundryVTT-Data or ~/.local/share/FoundryVTT. After that the rig's own
+ *                    copy is used. Only an activated (signed) licence counts.
  *   RIG_DATA         the throwaway data folder; default ~/.cache/dressing-room-rig
  *   RIG_PORT         the server's port; default 30151
  *   RIG_SYSTEM       a game system's folder to use (linked in); needed the first time: any system will do
@@ -54,9 +55,19 @@ if (!scenarioPath) fail('give a scenario script: node tools/headless.mjs tools/s
 const app = process.env.FOUNDRY_APP ?? path.join(home, '.foundryvtt');
 if (!fs.existsSync(path.join(app, 'main.mjs'))) fail(`no Foundry installation at ${app} (set FOUNDRY_APP)`);
 const ownLicence = path.join(dataDir, 'Config/license.json');
-const licence = [process.env.FOUNDRY_DATA, path.join(home, 'FoundryVTT-Data'), path.join(home, '.local/share/FoundryVTT')]
-  .filter(Boolean).map((d) => path.join(d, 'Config/license.json')).concat(ownLicence).find((f) => fs.existsSync(f));
-if (!licence) fail('no Foundry licence found (set FOUNDRY_DATA to a data folder with Config/license.json)');
+/** Whether a licence file is an activated one: a key that was entered but never signed opens the licence screen. */
+function activated(file) {
+  try {
+    return Boolean(JSON.parse(fs.readFileSync(file, 'utf8')).signature);
+  } catch {
+    return false;
+  }
+}
+// The folder named on purpose, then the copy a past run left in the rig, then the usual places.
+const licence = [process.env.FOUNDRY_DATA && path.join(process.env.FOUNDRY_DATA, 'Config/license.json'), ownLicence,
+  path.join(home, 'FoundryVTT-Data/Config/license.json'), path.join(home, '.local/share/FoundryVTT/Config/license.json')]
+  .filter(Boolean).find(activated);
+if (!licence) fail('no activated Foundry licence found (set FOUNDRY_DATA to a data folder whose Config/license.json is signed)');
 
 for (const d of ['Config', 'Data/systems', 'Data/modules', `Data/worlds/${WORLD}`]) fs.mkdirSync(path.join(dataDir, d), { recursive: true });
 fs.mkdirSync(shots, { recursive: true });
