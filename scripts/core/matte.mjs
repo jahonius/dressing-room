@@ -173,6 +173,118 @@ export function removeBackground(rgba, width, height, { tolerance = 24, soft = 1
 }
 
 /**
+ * Take a key colour's cast out of the edge of a cut-out, in place. For a figure cut out of a flat, saturated colour
+ * (the blue or green of a template): along the cut its pixels are part figure, part background, and the plain cut
+ * leaves them as a coloured halo. How much of each is worked out from how much of the key's colour a pixel has beyond
+ * what the figure has just inside it; that share of the key is taken out, and the pixel made that much lighter.
+ *
+ * Only the key's own hue counts, so a dark outline along the edge is left as it is.
+ * @param {Uint8ClampedArray} rgba   The cut-out (its background transparent already). Changed in place.
+ * @param {number} width
+ * @param {number} height
+ * @param {[number, number, number]} key  The colour that was cut away. One that is not saturated (white, grey) has
+ *   no cast to tell from the figure's colours, and nothing is done.
+ * @param {object} [options]
+ * @param {number} [options.reach=2]  How far in from the cut, in pixels, the edge goes.
+ * @returns {number} How many pixels were changed.
+ */
+export function despill(rgba, width, height, key, { reach = 2 } = {}) {
+  if (!key) return 0;
+  const high = [0, 1, 2].filter((c) => key[c] >= 128);
+  const low = [0, 1, 2].filter((c) => key[c] < 128);
+  if (!high.length || !low.length) return 0;
+  /** How much more a colour has of the key's channels than of the others. */
+  const excess = (r, g, b) => {
+    const v = [r, g, b];
+    let most = 255;
+    let rest = 0;
+    for (const c of high) if (v[c] < most) most = v[c];
+    for (const c of low) if (v[c] > rest) rest = v[c];
+    return most - rest;
+  };
+  const full = excess(key[0], key[1], key[2]);
+  if (full < 96) return 0;
+  const n = width * height;
+  // How far each pixel is from the cut (in steps, diagonals included), by two sweeps.
+  const depth = new Uint8Array(n);
+  const FAR = 250;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (rgba[i * 4 + 3] === 0) continue;
+      let d = FAR;
+      if (x > 0) d = Math.min(d, depth[i - 1] + 1);
+      if (y > 0) {
+        d = Math.min(d, depth[i - width] + 1);
+        if (x > 0) d = Math.min(d, depth[i - width - 1] + 1);
+        if (x < width - 1) d = Math.min(d, depth[i - width + 1] + 1);
+      }
+      depth[i] = d;
+    }
+  }
+  for (let y = height - 1; y >= 0; y--) {
+    for (let x = width - 1; x >= 0; x--) {
+      const i = y * width + x;
+      if (!depth[i]) continue;
+      let d = depth[i];
+      if (x < width - 1) d = Math.min(d, depth[i + 1] + 1);
+      if (y < height - 1) {
+        d = Math.min(d, depth[i + width] + 1);
+        if (x > 0) d = Math.min(d, depth[i + width - 1] + 1);
+        if (x < width - 1) d = Math.min(d, depth[i + width + 1] + 1);
+      }
+      depth[i] = d;
+    }
+  }
+  const from = new Uint8ClampedArray(rgba);
+  const window = reach + 2;
+  let changed = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (!depth[i] || depth[i] > reach) continue;
+      const p = i * 4;
+      const e = excess(from[p], from[p + 1], from[p + 2]);
+      // No more of the key's channels than of the others: none of its hue to speak of (an inked outline).
+      if (e <= 0) continue;
+      // The figure's own share of the key's hue: that of what lies just inside the edge here, or, where the figure is
+      // too thin to have an inside, of its least tinted pixel nearby.
+      let sum = 0;
+      let count = 0;
+      let least = e;
+      for (let dy = -window; dy <= window; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        for (let dx = -window; dx <= window; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= width) continue;
+          const j = ny * width + nx;
+          if (!depth[j]) continue;
+          const q = j * 4;
+          const ne = excess(from[q], from[q + 1], from[q + 2]);
+          if (ne < least) least = ne;
+          if (depth[j] > reach) {
+            sum += ne;
+            count++;
+          }
+        }
+      }
+      const own = count ? sum / count : least;
+      if (e <= own + 4) continue;
+      const a = Math.max(0, Math.min(1, (full - e) / (full - own)));
+      changed++;
+      if (a < 0.04) {
+        rgba[p + 3] = 0;
+        continue;
+      }
+      for (let c = 0; c < 3; c++) rgba[p + c] = Math.max(0, Math.min(255, Math.round((from[p + c] - (1 - a) * key[c]) / a)));
+      rgba[p + 3] = Math.round(from[p + 3] * a);
+    }
+  }
+  return changed;
+}
+
+/**
  * The box around everything more opaque than `threshold`.
  * @returns {{x: number, y: number, width: number, height: number}|null}  Null when the image is empty.
  */

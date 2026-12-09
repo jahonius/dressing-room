@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alphaBounds, borderColour, hasTransparency, removeBackground } from '../scripts/core/matte.mjs';
+import { alphaBounds, borderColour, despill, hasTransparency, removeBackground } from '../scripts/core/matte.mjs';
 
 /** An opaque image of one colour with rectangles `[x, y, w, h, [r, g, b]]` painted on it. */
 function picture(width, height, bg, rects) {
@@ -84,4 +84,57 @@ test('an image that is already cut out keeps its transparency', () => {
   assert.ok(alphaAt(data, W, 12, 12) > 0, 'another colour stays');
   assert.equal(hasTransparency(picture(W, H, [1, 2, 3], []), W, H), false);
   assert.equal(alphaBounds(new Uint8ClampedArray(W * H * 4), W, H), null);
+});
+
+test('a key colour\'s cast is taken out of the cut edge, and a dark outline is left alone', () => {
+  const width = 40;
+  const height = 40;
+  const key = [0, 0, 255];
+  const tan = [200, 170, 130];
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const put = (x, y, c) => rgba.set([...c, 255], (y * width + x) * 4);
+  const at = (x, y) => [...rgba.slice((y * width + x) * 4, (y * width + x) * 4 + 4)];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) put(x, y, key);
+  for (let y = 10; y < 30; y++) for (let x = 10; x < 30; x++) put(x, y, tan);
+  // Its left edge is half background, as a drawn edge is; its right edge is an inked outline.
+  for (let y = 10; y < 30; y++) {
+    put(10, y, tan.map((v, c) => Math.round((v + key[c]) / 2)));
+    put(29, y, [60, 30, 20]);
+  }
+  const { colour } = removeBackground(rgba, width, height);
+  assert.deepEqual(colour, key);
+  // The plain cut leaves the blended edge solid, and blue.
+  assert.equal(at(10, 20)[3], 255);
+  assert.ok(at(10, 20)[2] > 180);
+  const before = at(20, 20);
+  assert.ok(despill(rgba, width, height, colour) > 0);
+  const edge = at(10, 20);
+  assert.ok(Math.abs(edge[3] - 128) < 16, `half there (${edge[3]})`);
+  assert.ok(edge.slice(0, 3).every((v, c) => Math.abs(v - tan[c]) < 12), `and the figure's own colour (${edge})`);
+  assert.deepEqual(at(29, 20), [60, 30, 20, 255], 'the outline is as it was');
+  assert.deepEqual(at(20, 20), before, 'and so is the inside');
+});
+
+test('a background with no hue of its own has no cast to take out', () => {
+  const width = 20;
+  const height = 20;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) rgba.set([250, 250, 250, 255], i * 4);
+  for (let y = 5; y < 15; y++) for (let x = 5; x < 15; x++) rgba.set([200, 170, 130, 255], (y * width + x) * 4);
+  const { colour } = removeBackground(rgba, width, height);
+  const cut = new Uint8ClampedArray(rgba);
+  assert.equal(despill(rgba, width, height, colour), 0);
+  assert.deepEqual(rgba, cut);
+  // A figure no wider than the edge itself is judged by its least tinted pixel.
+  const thin = new Uint8ClampedArray(width * height * 4);
+  for (let y = 2; y < 18; y++) {
+    // A strand of dark green on a green background: its sides are half background.
+    thin.set([30, 188, 30, 255], (y * width + 9) * 4);
+    thin.set([60, 120, 60, 255], (y * width + 10) * 4);
+    thin.set([30, 188, 30, 255], (y * width + 11) * 4);
+  }
+  assert.ok(despill(thin, width, height, [0, 255, 0]) > 0);
+  assert.deepEqual([...thin.slice((10 * width + 10) * 4, (10 * width + 10) * 4 + 4)], [60, 120, 60, 255]);
+  const side = [...thin.slice((10 * width + 9) * 4, (10 * width + 9) * 4 + 4)];
+  assert.ok(Math.abs(side[3] - 128) < 16 && [60, 120, 60].every((v, c) => Math.abs(side[c] - v) < 12), `the strand's sides are half there, in its own colour (${side})`);
 });

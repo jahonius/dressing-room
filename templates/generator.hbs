@@ -1,0 +1,65 @@
+<section class="dr-window">
+  <div class="dr-import-main">
+    <div class="dr-import-view dr-checker">
+      {{#if drawn}}
+      <div class="dr-sheet" style="--w: {{width}}; --h: {{height}};">
+        <canvas data-template></canvas>
+      </div>
+      {{else}}
+      <div class="dr-empty"><i class="fa-solid fa-image fa-3x"></i></div>
+      {{/if}}
+    </div>
+
+    <aside class="dr-panel">
+      <p class="dr-note">{{localize "DRESSINGROOM.Generate.Intro"}}</p>
+
+      {{#if manyBases}}
+      <label class="dr-row">
+        <span>{{localize "DRESSINGROOM.Base"}}</span>
+        <select name="base">{{selectOptions bases selected=base.id valueAttr="id" labelAttr="name"}}</select>
+      </label>
+      {{/if}}
+
+      <fieldset class="dr-fields">
+        <legend>{{localize "DRESSINGROOM.Generate.Step1"}}</legend>
+        <label class="dr-stack">
+          <span>{{localize "DRESSINGROOM.Generate.What"}}</span>
+          <textarea name="what" rows="2" placeholder="{{localize "DRESSINGROOM.Generate.WhatExample"}}">{{what}}</textarea>
+        </label>
+        <label class="dr-row">
+          <span data-tooltip="DRESSINGROOM.Generate.KeyHint">{{localize "DRESSINGROOM.Generate.Key"}}</span>
+          <select name="key">{{selectOptions keys selected=key valueAttr="id" labelAttr="name"}}</select>
+        </label>
+      </fieldset>
+
+      <fieldset class="dr-fields">
+        <legend>{{localize "DRESSINGROOM.Generate.Step2"}}</legend>
+        <div class="dr-buttons">
+          <button type="button" data-action="saveTemplate" {{#unless drawn}}disabled{{/unless}}><i class="fa-solid fa-download"></i> {{localize "DRESSINGROOM.Generate.SaveTemplate"}}</button>
+          <span class="dr-note">{{size}}</span>
+        </div>
+        <label class="dr-stack">
+          <span>{{localize "DRESSINGROOM.Generate.PromptLabel"}}</span>
+          <textarea name="prompt" rows="7" readonly>{{prompt}}</textarea>
+        </label>
+        <div class="dr-buttons">
+          <button type="button" data-action="copyPrompt"><i class="fa-solid fa-copy"></i> {{localize "DRESSINGROOM.Generate.Copy"}}</button>
+        </div>
+        <p class="dr-note">{{localize "DRESSINGROOM.Generate.Step2Help"}}</p>
+      </fieldset>
+
+      <fieldset class="dr-fields">
+        <legend>{{localize "DRESSINGROOM.Generate.Step3"}}</legend>
+        <label class="dr-row">
+          <span>{{localize "DRESSINGROOM.Slot.Label"}}</span>
+          <select name="slot">{{selectOptions slots selected=slot valueAttr="id" labelAttr="name"}}</select>
+        </label>
+        <div class="dr-buttons">
+          <button type="button" class="dr-primary" data-action="bringIn"><i class="fa-solid fa-file-import"></i> {{localize "DRESSINGROOM.Generate.BringIn"}}</button>
+        </div>
+        <p class="dr-note">{{localize "DRESSINGROOM.Generate.Step3Help"}}</p>
+        <input type="file" accept="image/*" data-generated hidden>
+      </fieldset>
+    </aside>
+  </div>
+</section>

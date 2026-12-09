@@ -4,15 +4,19 @@
  *  - **pieces cut from a sheet**: several drawings on one image (four hair styles, four outfits) are found, cut out
  *    and saved one file each, captions left behind;
  *  - **one piece, as drawn**: a layer drawn on a base's canvas, kept whole;
- *  - **a base figure**, kept whole.
+ *  - **a base figure**, kept whole;
+ *  - **what an image generator added** to a base: a picture made from a base's template (apps/generator.mjs), with
+ *    everything that is the same as the base taken out. What is left is a piece, already in its place.
  *
- * Any of them can have a flat background removed first (a scan on paper, a grey backdrop).
+ * Any of them can have a flat background removed first (a scan on paper, a grey backdrop). The image comes from the
+ * server's files, or straight from this computer.
  */
 import { MODULE_ID, SETTING, TEMPLATES, fmt, loc } from '../constants.mjs';
 import { defaultTokenFrame } from '../core/fit.mjs';
 import { hashString, slugify, uniqueId } from '../core/library.mjs';
-import { alphaBounds, hasTransparency, removeBackground } from '../core/matte.mjs';
+import { alphaBounds, despill, hasTransparency, removeBackground } from '../core/matte.mjs';
 import { analyseSheet, clearDust, cutGroup, groupRect, mergeGroups, readingOrder, regroup, splitGroup } from '../core/segment.mjs';
+import { canvasIn, differenceLayer, templatePlan } from '../core/template.mjs';
 import { baseName, canvasOf, encode, loadImage, nameFromFile, newCanvas, readPixels, upload } from '../images.mjs';
 import { getLibrary, storageRoot, updateLibrary } from '../store.mjs';
 import { FitEditor } from './fit-editor.mjs';
@@ -21,13 +25,31 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 /** The share of the image an enclosed patch of background must cover to be cleared as a pocket. */
 const POCKET = 0.0002;
+/** The same in a picture made from a template: its background is a colour nothing else has, so any patch of it goes. */
+const KEY_POCKET = 0.00002;
+/** Round what a generator added, this share of the picture's longer side is kept with it: room to bring parts back. */
+const ADDED_MARGIN = 0.04;
+
+const KINDS = ['sheet', 'piece', 'base', 'added'];
+
+/** A box of an RGBA picture, as a picture of its own. */
+function cropPixels(rgba, width, box) {
+  const out = new Uint8ClampedArray(box.width * box.height * 4);
+  for (let y = 0; y < box.height; y++) {
+    const from = ((box.y + y) * width + box.x) * 4;
+    out.set(rgba.subarray(from, from + box.width * 4), y * box.width * 4);
+  }
+  return out;
+}
 
 export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
   static #instance = null;
 
   /**
    * Open the import window.
-   * @param {{as?: 'sheet'|'piece'|'base', slot?: string, src?: string}} [options]
+   * @param {{as?: 'sheet'|'piece'|'base'|'added', slot?: string, src?: string, file?: File, base?: string, name?: string}} [options]
+   *   `src`: an image among the server's files; `file`: one from this computer. `base`: for `as: 'added'`, the base
+   *   the picture was made from. `name`: what to call the piece.
    */
   static open(options = {}) {
     if (!game.user.isGM) return null;
@@ -35,7 +57,8 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#instance ??= new this();
     this.#instance.start(options);
     this.#instance.render({ force: true });
-    if (options.src) this.#instance.load(options.src);
+    if (options.file) this.#instance.loadFile(options.file);
+    else if (options.src) this.#instance.load(options.src);
     return this.#instance;
   }
 
@@ -49,9 +72,18 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     // A load still under way belongs to the window's last use.
     this.#loads++;
     const library = getLibrary();
-    this.as = ['sheet', 'piece', 'base'].includes(start.as) ? start.as : 'sheet';
+    this.as = KINDS.includes(start.as) ? start.as : 'sheet';
     this.slot = library.slots.some((s) => s.id === start.slot) ? start.slot : library.slots.find((s) => s.z > 0)?.id ?? library.slots[0].id;
+    /** For a generator's picture: the base it was made from, how alike counts as the same, and what it is compared with. */
+    this.baseId = library.bases[start.base] ? start.base : Object.keys(library.bases)[0] ?? null;
+    this.diff = { tolerance: 40, clean: 2 };
+    this.template = null;
+    this.cutout = null;
     this.src = null;
+    /** The file's name, to show and to name things after. */
+    this.label = '';
+    /** A name asked for by whoever opened the window. */
+    this.wanted = typeof start.name === 'string' && start.name.trim() ? start.name.trim() : null;
     this.name = '';
     this.background = { remove: false, tolerance: 24, pockets: true, seeds: [] };
     this.gap = 3;
@@ -73,6 +105,14 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Bumped by every load, so a slow one that was overtaken doesn't overwrite its successor. */
   #loads = 0;
 
+  /** The address made for a file from this computer, to give up when it is done with. */
+  #local = null;
+
+  #forgetLocal() {
+    if (this.#local) URL.revokeObjectURL(this.#local);
+    this.#local = null;
+  }
+
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-import`,
     classes: [MODULE_ID, 'dr-import'],
@@ -80,6 +120,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     position: { width: 1100, height: 800 },
     actions: {
       choose: Importer.#onChoose,
+      chooseLocal: Importer.#onChooseLocal,
       select: Importer.#onSelect,
       merge: Importer.#onMerge,
       split: Importer.#onSplit,
@@ -93,13 +134,26 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _onClose(options) {
     if (Importer.#instance === this) Importer.#instance = null;
+    this.#forgetLocal();
     super._onClose(options);
   }
 
   /* ---- the image -------------------------------------------------------------------------------------------------- */
 
-  /** Load an image and work out what is on it. */
-  async load(src) {
+  /** Load an image from this computer. */
+  loadFile(file) {
+    this.#forgetLocal();
+    this.#local = URL.createObjectURL(file);
+    return this.load(this.#local, file.name);
+  }
+
+  /**
+   * Load an image and work out what is on it.
+   * @param {string} src
+   * @param {string} [label]  The file's name, when `src` does not say it.
+   */
+  async load(src, label = src) {
+    if (src !== this.#local) this.#forgetLocal();
     const turn = ++this.#loads;
     this.busy = true;
     // Renders queue up: this one follows the window's opening, and does nothing if the window was closed.
@@ -109,12 +163,16 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       if (turn !== this.#loads) return;
       const { data } = readPixels(img, Number(game.settings.get(MODULE_ID, SETTING.importSize)) || 4096);
       this.src = src;
-      this.name = nameFromFile(src);
+      this.label = baseName(label);
+      this.name = this.wanted ? this.wanted.charAt(0).toUpperCase() + this.wanted.slice(1) : nameFromFile(label);
       this.original = data;
       // An image with no transparency has a background to take out.
       this.background = { remove: !hasTransparency(data.data, data.width, data.height), tolerance: 24, pockets: true, seeds: [] };
       this.items = [];
       this.selected.clear();
+      this.template = null;
+      if (this.as === 'added') await this.#prepareTemplate();
+      if (turn !== this.#loads) return;
       this.#process();
     } catch (err) {
       console.error(`${MODULE_ID} |`, err);
@@ -127,25 +185,82 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
+  /**
+   * For a generator's picture: what the generator was given (the base on its template), at the picture's size, to
+   * compare the picture with.
+   */
+  async #prepareTemplate() {
+    this.template = null;
+    const base = getLibrary().bases[this.baseId];
+    if (!base || !this.original) return;
+    const { width, height } = this.original;
+    const img = await loadImage(base.src);
+    const where = canvasIn(templatePlan({ width: base.width || img.naturalWidth, height: base.height || img.naturalHeight }), { width, height });
+    // The figure at the size its canvas has in the picture, and then in its place in a picture of that size.
+    const figure = newCanvas(where.width, where.height);
+    const fctx = figure.getContext('2d');
+    fctx.imageSmoothingQuality = 'high';
+    fctx.drawImage(img, 0, 0, where.width, where.height);
+    const whole = newCanvas(width, height);
+    const wctx = whole.getContext('2d', { willReadFrequently: true });
+    wctx.drawImage(figure, where.x, where.y);
+    this.template = { baseId: base.id, where, figure, data: wctx.getImageData(0, 0, width, height).data };
+  }
+
   /** Remove the background (when asked) and analyse the result. */
   #process() {
-    const { width, height } = this.original;
-    const pixels = new Uint8ClampedArray(this.original.data);
+    let { width, height } = this.original;
+    let pixels = new Uint8ClampedArray(this.original.data);
+    const added = this.as === 'added' && this.template;
     if (this.background.remove) {
-      removeBackground(pixels, width, height, { tolerance: this.background.tolerance, pockets: this.background.pockets ? POCKET : 0, seeds: this.background.seeds });
+      const pockets = this.background.pockets ? (added ? KEY_POCKET : POCKET) : 0;
+      const cut = removeBackground(pixels, width, height, { tolerance: this.background.tolerance, pockets, seeds: this.background.seeds });
+      // A template's background is a strong colour, and would stay as a halo along the cut.
+      if (added) despill(pixels, width, height, cut.colour);
+    }
+    this.cutout = null;
+    if (added) {
+      // What the generator added, on the base's canvas and nothing more: it then lines up with the base by itself.
+      const layer = differenceLayer(pixels, this.template.data, width, height, this.diff);
+      // The picture as it came, figure and all: kept as the piece's first picture, so that the eraser can bring back
+      // whatever was wrongly taken out with the figure.
+      this.cutout = cropPixels(pixels, width, this.template.where);
+      pixels = cropPixels(layer, width, this.template.where);
+      ({ width, height } = this.template.where);
     }
     this.working = new ImageData(pixels, width, height);
     this.analysis = analyseSheet(pixels, width, height, { gap: this.gap / 100, captions: this.captions });
     // Kept whole: the dust goes now, so the preview shows what will be saved.
-    if (this.as !== 'sheet' && this.background.remove) clearDust(pixels, this.analysis);
+    if (this.as !== 'sheet' && !added && this.background.remove) clearDust(pixels, this.analysis);
     this.workCanvas = canvasOf(this.working);
     // The preview is scaled down once here, not with every redraw of the window.
     const scale = Math.min(1, 1600 / Math.max(width, height));
     this.preview = newCanvas(width * scale, height * scale);
     const ctx = this.preview.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
+    if (added) {
+      // Over a faint figure, to see where it sits.
+      ctx.globalAlpha = 0.4;
+      ctx.drawImage(this.template.figure, 0, 0, this.preview.width, this.preview.height);
+      ctx.globalAlpha = 1;
+    }
     ctx.drawImage(this.workCanvas, 0, 0, this.preview.width, this.preview.height);
     this.#itemise();
+  }
+
+  /** The kind of import, or the base a generator's picture belongs to, changed: start again from the image. */
+  async #rework() {
+    const turn = ++this.#loads;
+    this.template = null;
+    try {
+      if (this.as === 'added' && this.original) await this.#prepareTemplate();
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+      ui.notifications.error(`${loc('Title')}: ${err.message}`);
+    }
+    if (turn !== this.#loads) return;
+    if (this.original) this.#process();
+    this.render();
   }
 
   /** The list of pieces from the analysis' groups; names typed so far are kept by position. */
@@ -166,16 +281,25 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     const library = getLibrary();
     const loaded = Boolean(this.working);
     const isSheet = this.as === 'sheet';
+    const isAdded = this.as === 'added';
     const count = this.items.filter((i) => i.include).length;
     const context = {
       loaded,
       busy: this.busy,
-      file: this.src ? baseName(this.src) : '',
+      file: this.label,
       as: this.as,
-      asChoices: { sheet: loc('Import.As.sheet'), piece: loc('Import.As.piece'), base: loc('Import.As.base') },
+      asChoices: Object.fromEntries(KINDS.map((kind) => [kind, loc(`Import.As.${kind}`)])),
       asHint: loc(`Import.Hint.${this.as}`),
       isSheet,
-      isPiece: this.as === 'piece',
+      isAdded,
+      hasSlot: this.as === 'piece' || isAdded,
+      bases: Object.values(library.bases).map((b) => ({ id: b.id, name: b.name })),
+      manyBases: Object.keys(library.bases).length > 1,
+      baseId: this.baseId,
+      diff: this.diff,
+      // The generator was asked to keep the template's shape; when it did not, the piece may sit wrong.
+      oddShape: isAdded && Boolean(this.template) && !this.template.where.sameShape,
+      noBase: isAdded && !this.baseId,
       name: this.name,
       slot: this.slot,
       slots: library.slots,
@@ -186,7 +310,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       captions: this.captions,
       canMerge: this.selected.size > 1,
       canSplit: [...this.selected].some((i) => this.items[i]?.group.components.length > 1),
-      canImport: loaded && !this.busy && (isSheet ? count > 0 : Boolean(this.name.trim())),
+      canImport: loaded && !this.busy && (isSheet ? count > 0 : Boolean(this.name.trim())) && (!isAdded || Boolean(this.template)),
       importLabel: isSheet ? fmt('Import.DoPieces', { n: count }) : loc(this.as === 'base' ? 'Import.DoBase' : 'Import.DoPiece')
     };
     if (!loaded) return context;
@@ -217,9 +341,23 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     const on = (selector, type, fn) => el.querySelector(selector)?.addEventListener(type, fn);
     on('[name="as"]', 'change', (e) => {
       this.as = e.currentTarget.value;
-      if (this.original) this.#process();
-      this.render();
+      this.#rework();
     });
+    on('[name="addedBase"]', 'change', (e) => {
+      this.baseId = e.currentTarget.value;
+      this.#rework();
+    });
+    for (const [field, name] of [['tolerance', 'diffTolerance'], ['clean', 'diffClean']]) {
+      on(`[name="${name}"]`, 'change', (e) => { this.diff[field] = Number(e.currentTarget.value); this.#reprocess(); });
+      on(`[name="${name}"]`, 'input', (e) => { e.currentTarget.nextElementSibling.textContent = e.currentTarget.value; });
+    }
+    for (const input of el.querySelectorAll('[data-local]')) {
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        input.value = '';
+        if (file) this.loadFile(file);
+      });
+    }
     on('[name="name"]', 'change', (e) => { this.name = e.currentTarget.value; this.render(); });
     on('[name="slot"]', 'change', (e) => {
       this.slot = e.currentTarget.value;
@@ -282,7 +420,12 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onChoose() {
     const FilePicker = foundry.applications.apps.FilePicker.implementation;
-    new FilePicker({ type: 'image', current: this.src ?? '', callback: (path) => this.load(path) }).render({ force: true });
+    new FilePicker({ type: 'image', current: this.src && this.src !== this.#local ? this.src : '', callback: (path) => this.load(path) }).render({ force: true });
+  }
+
+  /** An image from this computer, not from the server's files. */
+  static #onChooseLocal() {
+    this.element.querySelector('[data-local]')?.click();
   }
 
   static #onSelect(event, target) {
@@ -331,12 +474,15 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     this.busy = true;
     await this.render();
     try {
-      const made = this.as === 'sheet' ? await this.#importPieces() : await this.#importWhole();
+      const added = this.as === 'added';
+      const made = this.as === 'sheet' ? await this.#importPieces() : added ? await this.#importAdded() : await this.#importWhole();
+      // A generator's piece is shown on the base it was made for: to see that it sits right, and to tidy it.
+      const base = added ? this.template.baseId : undefined;
       await this.close();
       const { Library } = await import('./library.mjs');
       Library.open();
       // Straight on to placing them, when there is a figure to place them on.
-      if (made.length && Object.keys(getLibrary().bases).length) FitEditor.open({ pieces: made });
+      if (made.length && Object.keys(getLibrary().bases).length) FitEditor.open({ pieces: made, base });
     } catch (err) {
       console.error(`${MODULE_ID} |`, err);
       ui.notifications.error(`${loc('Title')}: ${err.message}`);
@@ -350,7 +496,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     const library = getLibrary();
     const { data } = this.working;
     const taken = new Set(Object.keys(library.pieces));
-    const origin = `${slugify(baseName(this.src), 'sheet')}-${hashString(this.src).slice(0, 4)}`;
+    const origin = `${slugify(this.label, 'sheet')}-${hashString(this.src).slice(0, 4)}`;
     const records = [];
     for (const item of this.items.filter((i) => i.include)) {
       const cut = cutGroup(data, this.analysis, item.group);
@@ -360,7 +506,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       taken.add(id);
       const blob = await encode(canvasOf(cut.data, cut.width, cut.height));
       const src = await upload(blob, `${storageRoot()}/pieces/${item.slot}`, `${id}-${foundry.utils.randomID(6)}`);
-      records.push({ id, name, slot: item.slot, src, original: null, behind: null, width: cut.width, height: cut.height, origin, fits: {} });
+      records.push({ id, name, slot: item.slot, src, original: null, behind: null, sent: false, width: cut.width, height: cut.height, origin, fits: {} });
     }
     if (!records.length) throw new Error(loc('Import.Nothing'));
     await updateLibrary((lib) => {
@@ -368,6 +514,37 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     ui.notifications.info(fmt('Import.DonePieces', { n: records.length }));
     return records.map((r) => r.id);
+  }
+
+  /**
+   * Save what a generator added to a base as a piece: cut down to what is there (and a margin), and placed where it
+   * was drawn. The same part of the generator's whole picture is saved as the piece's first picture: what the eraser
+   * brings back from. Returns the piece's id, in a list.
+   */
+  async #importAdded() {
+    const library = getLibrary();
+    const { width, height, data } = this.working;
+    const tight = alphaBounds(data, width, height);
+    if (!tight) throw new Error(loc('Import.NothingAdded'));
+    const margin = Math.round(Math.max(width, height) * ADDED_MARGIN);
+    const x = Math.max(0, tight.x - margin);
+    const y = Math.max(0, tight.y - margin);
+    const box = { x, y, width: Math.min(width, tight.x + tight.width + margin) - x, height: Math.min(height, tight.y + tight.height + margin) - y };
+    const name = this.name.trim();
+    const id = uniqueId(name, library.pieces, 'piece');
+    const folder = `${storageRoot()}/pieces/${this.slot}`;
+    const stamp = foundry.utils.randomID(6);
+    const save = async (pixels, file) => upload(await encode(canvasOf(cropPixels(pixels, width, box), box.width, box.height)), folder, file);
+    const first = await save(this.cutout, `${id}-${stamp}-first`);
+    const src = await save(data, `${id}-${stamp}`);
+    // The working picture is the base's canvas: where the piece is in it is where it goes on the base.
+    const fit = { x: (box.x + box.width / 2) / width, y: (box.y + box.height / 2) / height, w: box.width / width, h: box.height / height, rot: 0, flip: false };
+    const baseId = this.template.baseId;
+    await updateLibrary((lib) => {
+      lib.pieces[id] = { id, name, slot: this.slot, src, original: first, behind: null, sent: false, width: box.width, height: box.height, origin: null, fits: { [baseId]: fit } };
+    });
+    ui.notifications.info(fmt('Import.DonePieces', { n: 1 }));
+    return [id];
   }
 
   /** Save the whole image as a base or as one piece. Returns the ids of the pieces that need placing. */
@@ -390,7 +567,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     const id = uniqueId(name, library.pieces, 'piece');
     const src = await upload(blob, `${storageRoot()}/pieces/${this.slot}`, `${id}-${foundry.utils.randomID(6)}`);
     await updateLibrary((lib) => {
-      lib.pieces[id] = { id, name, slot: this.slot, src, original: null, behind: null, width, height, origin: null, fits: {} };
+      lib.pieces[id] = { id, name, slot: this.slot, src, original: null, behind: null, sent: false, width, height, origin: null, fits: {} };
     });
     ui.notifications.info(fmt('Import.DonePieces', { n: 1 }));
     // A piece drawn on a base's canvas needs no placing.

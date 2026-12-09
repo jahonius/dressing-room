@@ -157,3 +157,26 @@ test('a piece keeps the picture it had before erasing, and only when it differs'
   assert.ok(layers.some((l) => l.src === 'pieces/erased-2.webp'));
   assert.ok(!layers.some((l) => l.src === 'pieces/erased-1.webp'));
 });
+
+test('a part sent behind the body is marked as such only when the piece has both pictures it comes from', () => {
+  const lib = cleanLibrary({
+    bases: { b: { src: 'b.webp', width: 100, height: 200 } },
+    pieces: {
+      parted: { name: 'Parted', slot: 'hair', src: 'p-2.webp', original: 'p-1.webp', behind: 'p-behind-2.webp', sent: true },
+      own: { name: 'Own', slot: 'hair', src: 'o.webp', behind: 'o-behind.webp' },
+      claimed: { name: 'Claimed', slot: 'hair', src: 'c.webp', behind: 'c-behind.webp', sent: true },
+      cleared: { name: 'Cleared', slot: 'hair', src: 'd-2.webp', original: 'd-1.webp', sent: true }
+    }
+  });
+  assert.equal(lib.pieces.parted.sent, true);
+  assert.equal(lib.pieces.own.sent, false);
+  assert.equal(lib.pieces.claimed.sent, false, 'with no first picture, the image behind is the piece\'s own');
+  assert.equal(lib.pieces.cleared.sent, false, 'and with no image behind there is nothing sent');
+  // Either way the image behind is drawn under the body, and a change of it is a change of the look.
+  const look = { base: 'b', wear: ['parted'], tokenMode: 'frame', tokenFrame: null };
+  const layers = lookLayers(lib, look);
+  assert.deepEqual(layers.map((l) => l.kind), ['behind', 'base', 'piece']);
+  const before = lookHash(lib, look);
+  lib.pieces.parted.behind = 'p-behind-3.webp';
+  assert.notEqual(lookHash(lib, look), before);
+});

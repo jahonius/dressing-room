@@ -45,9 +45,10 @@ another spot, or remove it to size the piece about its middle again.
 
 Open the library from the **Dressing Room** button at the top of the Actors sidebar (or Game Settings → Dressing Room).
 
-1. **Add a base figure.** Choose the picture. If it has a flat background (a scan on paper, a grey backdrop) the
-   import window removes it: adjust *Tolerance* until the figure is clean, and use *Clear a leftover patch* on anything
-   left behind. Pockets of background enclosed by the figure (between an arm and the hip) are cleared too.
+1. **Add a base figure.** Choose the picture, among the server's files or *From this computer*. If it has a flat
+   background (a scan on paper, a grey backdrop) the import window removes it: adjust *Tolerance* until the figure is
+   clean, and use *Clear a leftover patch* on anything left behind. Pockets of background enclosed by the figure
+   (between an arm and the hip) are cleared too.
 2. **Add pieces**, per slot:
    - *Add file* / *Add folder*: layer files used where they are. A folder's images go to the slot you clicked; images
      in a sub-folder named after a slot (`hair/`, `clothing/`) go to that slot. A file ending in `-behind` becomes the
@@ -58,12 +59,18 @@ Open the library from the **Dressing Room** button at the top of the Actors side
      *Join parts within*; *Join* and *Split* fix what the automatic grouping got wrong.
 3. **Place the pieces** that weren't drawn on the base's canvas. The fitting window opens on them after an import.
    Pieces from one sheet are drawn at one scale, so after the first is placed the rest start at the right size.
-4. **Erase what should not show.** A piece cut from a sheet sometimes carries part of the model it was drawn on (a
-   neck inside a collar, a shadow). *Erase parts* in the fitting window, or the eraser button on the piece's card in
-   the library, turns the pointer into a brush over the piece as it sits on the figure: drag to rub parts out, *Bring
-   back* to paint them in again, `Ctrl+Z` to undo a stroke, `[` and `]` to size the brush. *Save the picture* writes a
-   new file and redraws every character wearing the piece. The first picture is kept, so anything erased can be
-   brought back later, and *Bring everything back* returns the piece to it.
+4. **Tidy a piece's picture.** A piece cut from a sheet sometimes carries part of the model it was drawn on (a neck
+   inside a collar, a shadow), or has parts that belong behind the figure (hair that falls behind the shoulders).
+   *Erase parts* in the fitting window, or the eraser button on the piece's card in the library, works on the picture
+   as it sits on the figure:
+   - *Erase* rubs parts out. *Send behind* draws them under the figure instead of over it. *Bring back* returns
+     either to the front; while it is chosen, what was erased shows in red and what is behind the body in blue.
+   - Each works as a *Brush* (drag over the piece; `[` and `]` size it) or on a *Whole patch*: click a patch of one
+     colour to take all of it at once. *Tolerance* sets how alike its colours must be, and moving it takes the last
+     patch again.
+   - `Ctrl+Z` undoes a step. *Save the picture* writes new files and redraws every character wearing the piece. The
+     first picture is kept, so anything can be brought back later, and *Bring everything back* returns the piece to
+     it.
 
 ## Dressing a character
 
@@ -94,6 +101,35 @@ drawn behind the body. A new world starts with *Behind the body* (−10), *Cloth
 A piece can also have a **behind** image, drawn under the body with the same placement: the back of a cloak, hair that
 falls behind the shoulders.
 
+## A new piece from an image generator
+
+A generator that edits a picture it is given (Gemini in Google AI Studio, for one) can draw a new piece on a base
+figure. Dressing Room sends nothing anywhere: it makes what to give the generator, and reads what comes back.
+
+1. On the base's card in the library, click the wand. Describe what to add (*a long dark green travelling cloak with a
+   hood, worn open*), then *Save the template picture* (the figure on a flat colour, in a shape generators draw in)
+   and *Copy the request* that goes with it.
+2. Give both to the generator, and save the picture it draws.
+3. *Choose the picture it made.* The import window takes the background off and everything that is the same as the
+   base out, and keeps the rest as a piece that is already in its place on that base. *Same as the base* sets how
+   different a spot must be to count as added; *Clean up* drops the thin outlines left where the figure was redrawn a
+   pixel off.
+4. The fitting window opens on the new piece. The generator's whole picture is kept as the piece's first picture, so
+   the eraser there (*Tidy a piece's picture*, above) can rub out what is left of the figure, and *Bring back* any
+   part of the piece that went with it: a strap the colour of skin, say.
+
+How clean the piece comes out depends on how closely the generator kept to the template. If it moved or redrew the
+figure, ask it again. A piece made this way is placed on the base it was drawn on; on another base it is placed by
+hand like any other.
+
+## Moving a library to another world
+
+**Move this library**, near the bottom of the library window. *Export* saves every base, slot and piece with its
+placements, and the pictures they use, as one `.zip` file on your computer. *Import* brings such a file into the
+world it is opened in: what that world lacks is added, and for what it has already (the same id) you choose between
+keeping what is there and replacing it with the file's. Bringing the same file in twice adds nothing twice.
+Characters' looks and outfits are kept on the actors, and are not in the file.
+
 ## Sheets
 
 The portrait is the whole figure, tall and narrow. A sheet that crops the portrait into a small frame would show the
@@ -112,10 +148,15 @@ await dr.wear(actor, 'Torc', false);         // take a piece off
 await dr.setLook(actor, { wear: ['court-arrangement', 'high-court-gown'], tokenMode: 'figure' });
 await dr.removeLook(actor);                  // back to the original art
 await dr.refresh(actor, { force: true });    // draw the pictures again
+
+const { blob, name } = await dr.exportLibrary();   // the library and its pictures, as a ZIP
+await dr.importLibrary(blob, { replace: true });   // such a file, into this world's library
+dr.generator({ base: 'figure' });                  // the template window for a base (by id)
 ```
 
 `actor` can be an Actor, a Token, or an actor's id or name. `dr.getLibrary()` returns the bases, slots and pieces;
-`dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths, the eraser's brush).
+`dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths, the eraser's brush,
+finding what a generator added, reading and writing a library file).
 
 ## Where things are kept
 
@@ -133,11 +174,12 @@ npm test                                             # the core's unit tests (no
 node tools/headless.mjs tools/scenarios/smoke.mjs    # the whole flow through the windows, in a headless Foundry
 node tools/headless.mjs tools/scenarios/more.mjs     # then: outfits, tokens on a scene, a player's seat, redrawing
 node tools/headless.mjs tools/scenarios/edit.mjs     # then: the pin and the eraser, with the mouse
+node tools/headless.mjs tools/scenarios/transfer.mjs # then: exporting the library and importing it again
+node tools/headless.mjs tools/scenarios/generate.mjs # then: a template, and a piece from a made-up generator's picture
 ```
 
 `tools/headless.mjs` starts a Foundry of its own on a spare port with a data folder of its own (its header lists the
-settings), so it never touches a world you play in. `more.mjs` and `edit.mjs` use the library `smoke.mjs` leaves
-behind.
+settings), so it never touches a world you play in. The later scenarios use the library `smoke.mjs` leaves behind.
 
 ## Licence
 

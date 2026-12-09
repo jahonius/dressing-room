@@ -5,20 +5,24 @@
  * A **pin** holds one spot of the piece still (a collar, a waistline): sizing, turning and mirroring then happen
  * around that spot instead of the piece's middle.
  *
- * The window also **erases**: parts of the piece's picture are rubbed out with a brush, over the base it has to sit
- * on, and can be brought back (core/paint.mjs). Saving writes a new picture file; the first one is kept.
+ * The window also **erases**: over the base it has to sit on, parts of the piece's picture are rubbed out, or sent
+ * behind the body, and can be brought back; with a brush, or a whole patch of one colour at a click (core/paint.mjs).
+ * Saving writes new picture files; the first one is kept.
  *
  * Given several pieces (fresh from a sheet), it steps through them one after another.
  */
 import { MODULE_ID, TEMPLATES, fmt, loc } from '../constants.mjs';
 import { cleanFit, fitLike, fitWithPointAt, layerPoint, pointOnLayer, proportionalHeight } from '../core/fit.mjs';
 import { startingFit } from '../core/library.mjs';
-import { brushStroke, copyAlpha, isErased, setAlpha, startErasing } from '../core/paint.mjs';
+import {
+  ACTIONS, bringAllBack, brushStroke, cropSnapshot, fillPatch, ghostInto, joinBoxes, putSnapshot, sameAsSnapshot, snapshot,
+  startWork, workState
+} from '../core/paint.mjs';
 import { layerStyle } from '../compose.mjs';
 import { encode, loadImage, newCanvas, readPixels, upload } from '../images.mjs';
 import { getLibrary, storageRoot, updateLibrary } from '../store.mjs';
 
-/** How many strokes of the eraser can be undone. */
+/** How many steps of the eraser can be undone. */
 const UNDO = 20;
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -101,8 +105,8 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       pin: FitEditor.#onPin,
       unpin: FitEditor.#onUnpin,
       erase: FitEditor.#onErase,
-      toolErase: FitEditor.#onToolErase,
-      toolRestore: FitEditor.#onToolRestore,
+      tool: FitEditor.#onTool,
+      how: FitEditor.#onHow,
       undoStroke: FitEditor.#onUndoStroke,
       restoreAll: FitEditor.#onRestoreAll,
       cancelErasing: FitEditor.#onCancelErasing,
@@ -185,6 +189,7 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     el.querySelector('[name="brush"]')?.addEventListener('input', (e) => {
       if (this.paint) this.paint.size = Number(e.currentTarget.value) || this.paint.size;
     });
+    el.querySelector('[name="tolerance"]')?.addEventListener('input', (e) => this.#setTolerance(Number(e.currentTarget.value)));
     // On the part's own root, which is replaced with each render (the window's element is not).
     el.querySelector('.dr-fit-main').addEventListener('keydown', (event) => this.#onKey(event));
 
@@ -281,7 +286,10 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       piece.style.opacity = String(this.opacity);
       piece.hidden = Boolean(paint);
     }
-    if (paint) paint.canvas.style.opacity = String(this.opacity);
+    if (paint) paint.front.canvas.style.opacity = String(this.opacity);
+    // The part the eraser sent behind the body is on its own working picture while the eraser is out.
+    const behind = el.querySelector('[data-behind]');
+    if (behind) behind.hidden = Boolean(paint?.behind);
     // The outline is never mirrored: its handles stay where they are.
     const box = el.querySelector('[data-box]');
     if (box) box.style.cssText = layerStyle({ ...this.fit, flip: false });
@@ -295,6 +303,7 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     // Placing or erasing: each has its own part of the panel and its own buttons at the foot.
     for (const node of el.querySelectorAll('[data-mode]')) node.hidden = node.dataset.mode !== (paint ? 'erase' : 'place');
     box?.classList.toggle('painting', Boolean(paint));
+    box?.classList.toggle('patch', Boolean(paint?.patch));
     el.querySelector('[data-viewport]')?.classList.toggle('pinning', this.pinning && !paint);
 
     // The pin.
@@ -322,17 +331,28 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // The eraser.
     if (paint) {
-      el.querySelector('[data-action="toolErase"]')?.classList.toggle('active', !paint.restore);
-      el.querySelector('[data-action="toolRestore"]')?.classList.toggle('active', paint.restore);
+      for (const button of el.querySelectorAll('[data-tool]')) {
+        button.classList.toggle('active', button.dataset.tool === paint.action);
+        if (button.dataset.tool === 'behind') button.disabled = !paint.behind;
+      }
+      for (const button of el.querySelectorAll('[data-how]')) button.classList.toggle('active', (button.dataset.how === 'patch') === paint.patch);
+      for (const row of el.querySelectorAll('[data-how-row]')) row.hidden = (row.dataset.howRow === 'patch') !== paint.patch;
       const brush = el.querySelector('[name="brush"]');
       if (brush) {
         brush.max = String(Math.max(40, Math.round(Math.max(paint.width, paint.height) / 4)));
         if (document.activeElement !== brush) brush.value = String(paint.size);
       }
+      const tolerance = el.querySelector('[name="tolerance"]');
+      if (tolerance && document.activeElement !== tolerance) tolerance.value = String(paint.tolerance);
+      const note = el.querySelector('[data-tool-note]');
+      if (note) {
+        note.textContent = [loc(`Erase.Note.${paint.action}`), loc(paint.patch ? 'Erase.HowPatch' : 'Erase.HowBrush'), paint.behind ? '' : loc('Erase.OwnBehind')]
+          .filter(Boolean).join(' ');
+      }
       const undo = el.querySelector('[data-action="undoStroke"]');
       if (undo) undo.disabled = !paint.undo.length || paint.saving;
       const all = el.querySelector('[data-action="restoreAll"]');
-      if (all) all.disabled = paint.saving || !isErased(paint.rgba, paint.full);
+      if (all) all.disabled = paint.saving || !workState(paint.work).changed;
       for (const name of ['cancelErasing', 'saveErasing']) {
         const button = el.querySelector(`[data-action="${name}"]`);
         if (button) button.disabled = paint.saving;
@@ -514,9 +534,10 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   #onKey(event) {
     if (event.target.closest('input, select, textarea')) return;
     if (this.paint) {
-      // The eraser: Ctrl+Z takes back a stroke, the square brackets size the brush.
+      // The eraser: Ctrl+Z takes back a step; the square brackets size the brush, or set how alike a patch must be.
       const size = { '[': 1 / 1.2, ']': 1.2 }[event.key];
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') this.#undoStroke();
+      else if (size && this.paint.patch) this.#setTolerance(this.paint.tolerance + (size > 1 ? 4 : -4));
       else if (size) this.paint.size = Math.max(2, Math.round(this.paint.size * size));
       else return;
       event.preventDefault();
@@ -592,43 +613,57 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   /* ---- the eraser ------------------------------------------------------------------------------------------------- */
 
   /**
-   * Take the eraser out: the piece's picture becomes a working copy that the pointer rubs out and brings back.
-   * Nothing is saved until "Save the picture".
+   * Take the eraser out: the piece's picture becomes a working copy that the pointer rubs out, sends behind the body
+   * and brings back. Nothing is saved until "Save the picture".
    */
   async beginErasing() {
     if (this.paint || !this.rendered) return;
     const piece = this.piece;
     try {
-      const now = await loadImage(piece.src);
-      const { data: current } = readPixels(now);
-      const { width, height } = current;
-      // The picture from before any erasing: what the brush can bring back, and where the colours are taken from.
-      let first = null;
-      if (piece.original) {
-        const img = await loadImage(piece.original).catch(() => null);
-        if (img && img.naturalWidth === width && img.naturalHeight === height) first = readPixels(img).data;
-      }
+      const now = readPixels(await loadImage(piece.src)).data;
+      const { width, height } = now;
+      /** A picture's pixels, when it can be read and is the size of the piece's own. */
+      const pixels = async (src) => {
+        const img = src ? await loadImage(src).catch(() => null) : null;
+        return img && img.naturalWidth === width && img.naturalHeight === height ? readPixels(img).data : null;
+      };
+      // The picture from before any work: what can be brought back, and where the colours are taken from.
+      const first = await pixels(piece.original);
+      // An image behind the body that is the piece's own is left alone; one made here is the other half of the work.
+      const canSend = !piece.behind || piece.sent;
+      const behind = first && piece.sent ? await pixels(piece.behind) : null;
       if (this.paint || !this.rendered || this.piece?.id !== piece.id) return;
-      const { rgba, full } = first ? startErasing(first.data, current.data) : startErasing(current.data);
-      const canvas = newCanvas(width, height);
-      const image = new ImageData(rgba, width, height);
-      canvas.getContext('2d').putImageData(image, 0, 0);
+      const work = first ? startWork(first.data, width, height, { front: now.data, behind: behind?.data }) : startWork(now.data, width, height);
+      const layer = (rgba) => {
+        const canvas = newCanvas(width, height);
+        const image = new ImageData(rgba, width, height);
+        canvas.getContext('2d').putImageData(image, 0, 0);
+        return { canvas, image };
+      };
       this.paint = {
         pieceId: piece.id,
-        /** The file `full` came from: the piece's first picture. */
+        /** The file the work's colours come from: the piece's first picture. */
         baseline: first ? piece.original : piece.src,
-        canvas,
-        image,
-        rgba,
-        full,
+        work,
         width,
         height,
-        /** The alpha the work started from, to tell whether anything was done. */
-        begun: copyAlpha(rgba),
-        restore: false,
+        /** The pictures on the stage: `{canvas, image}` each. `behind` is null when the piece has its own. */
+        front: layer(work.front),
+        behind: canSend ? layer(work.behind) : null,
+        /** What is no longer in front, shown while bringing back. */
+        ghost: null,
+        /** The work as it started, to tell whether anything was done. */
+        begun: snapshot(work),
+        /** @type {'erase'|'behind'|'restore'} */
+        action: 'erase',
+        /** A whole patch of one colour at a click, instead of the brush. */
+        patch: false,
+        tolerance: 28,
         /** The brush's width in pixels of the picture. */
         size: Math.max(4, Math.round(Math.max(width, height) * 0.03)),
         undo: [],
+        /** The last patch taken, while it is still the last thing done: moving Tolerance takes it again. */
+        lastPatch: null,
         saving: false
       };
       this.pinning = false;
@@ -640,29 +675,62 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  /** Put the eraser's working picture on the stage, in place of the piece's own. */
+  /** Put the eraser's working pictures on the stage: the front in place of the piece's own, the part behind under the base. */
   #attachCanvas() {
-    const img = this.element?.querySelector('[data-piece]');
-    if (!img || !this.paint) return;
-    const { canvas } = this.paint;
-    canvas.className = 'dr-layer';
-    canvas.dataset.follow = '';
-    canvas.dataset.paint = '';
-    img.after(canvas);
+    const stage = this.element?.querySelector('[data-stage]');
+    const paint = this.paint;
+    if (!stage || !paint) return;
+    const dress = (layer, name) => {
+      layer.canvas.className = 'dr-layer';
+      layer.canvas.dataset.follow = '';
+      layer.canvas.dataset.paint = name;
+      return layer.canvas;
+    };
+    stage.querySelector('[data-piece]').after(dress(paint.front, 'front'));
+    if (paint.ghost) paint.front.canvas.after(dress(paint.ghost, 'ghost'));
+    if (paint.behind) stage.querySelector('.dr-base').before(dress(paint.behind, 'behind'));
   }
 
   /** Put the eraser away. */
   #endErasing() {
-    this.paint?.canvas.remove();
+    for (const layer of [this.paint?.front, this.paint?.behind, this.paint?.ghost]) layer?.canvas.remove();
     this.paint = null;
     this.#hideBrush();
   }
 
-  /** Show part (or all) of the working pixels on the working picture. */
+  /** Show part (or all) of the working pixels on the working pictures. */
   #show(box = null) {
-    const { canvas, image, width, height } = this.paint;
-    const b = box ?? { x: 0, y: 0, width, height };
-    canvas.getContext('2d').putImageData(image, 0, 0, b.x, b.y, b.width, b.height);
+    const paint = this.paint;
+    const b = box ?? { x: 0, y: 0, width: paint.width, height: paint.height };
+    if (paint.ghost) ghostInto(paint.work, paint.ghost.image.data, b);
+    for (const layer of [paint.front, paint.behind, paint.ghost]) {
+      layer?.canvas.getContext('2d').putImageData(layer.image, 0, 0, b.x, b.y, b.width, b.height);
+    }
+  }
+
+  /** Show, or stop showing, what is no longer in front: what "Bring back" has to find. */
+  #showGhost(on) {
+    const paint = this.paint;
+    if (!paint || Boolean(paint.ghost) === on) return;
+    if (!on) {
+      paint.ghost.canvas.remove();
+      paint.ghost = null;
+      return;
+    }
+    const canvas = newCanvas(paint.width, paint.height);
+    const image = new ImageData(paint.width, paint.height);
+    ghostInto(paint.work, image.data);
+    canvas.getContext('2d').putImageData(image, 0, 0);
+    paint.ghost = { canvas, image };
+    this.#attachCanvas();
+  }
+
+  /** Keep a step so it can be undone. */
+  #remember(step) {
+    const paint = this.paint;
+    paint.undo.push(step);
+    if (paint.undo.length > UNDO) paint.undo.shift();
+    paint.lastPatch = null;
   }
 
   #startStroke(event, stage, box) {
@@ -677,13 +745,17 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       const p = pointOnLayer(this.fit, { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }, size.width, size.height);
       return { x: p.u * paint.width, y: p.v * paint.height };
     };
-    const before = copyAlpha(paint.rgba);
-    let touched = false;
+    if (paint.patch) {
+      this.#takePatch(at(event), paint.action);
+      return;
+    }
+    const before = snapshot(paint.work);
+    let touched = null;
     let last = at(event);
     const rub = (a, b) => {
-      const changed = brushStroke(paint.rgba, paint.full, paint.width, paint.height, a, b, paint.size / 2, paint.restore);
+      const changed = brushStroke(paint.work, a, b, paint.size / 2, paint.action);
       if (!changed) return;
-      touched = true;
+      touched = joinBoxes(touched, changed);
       this.#show(changed);
     };
     rub(last, last);
@@ -696,10 +768,8 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       box.removeEventListener('pointermove', move);
       box.removeEventListener('pointerup', stop);
       box.removeEventListener('pointercancel', stop);
-      if (touched) {
-        paint.undo.push(before);
-        if (paint.undo.length > UNDO) paint.undo.shift();
-      }
+      // Only the part of the picture the stroke changed need be kept to undo it.
+      if (touched && this.paint === paint) this.#remember(cropSnapshot(before, touched));
       if (this.paint === paint) this.#refresh();
     };
     box.setPointerCapture(event.pointerId);
@@ -708,11 +778,37 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     box.addEventListener('pointercancel', stop);
   }
 
+  /** A whole patch of one colour, at a click. */
+  #takePatch(point, action) {
+    const paint = this.paint;
+    const before = snapshot(paint.work);
+    const changed = fillPatch(paint.work, point, paint.tolerance, action);
+    if (changed) {
+      const step = cropSnapshot(before, changed);
+      this.#remember(step);
+      paint.lastPatch = { point, action, step };
+      this.#show(changed);
+    }
+    this.#refresh();
+  }
+
+  /** How alike colours must be to belong to a patch. Changing it takes the last patch again, to try another setting on it. */
+  #setTolerance(value) {
+    const paint = this.paint;
+    if (!paint || paint.saving) return;
+    paint.tolerance = Math.max(1, Math.min(120, Math.round(value) || paint.tolerance));
+    const last = paint.lastPatch;
+    if (last && paint.undo.at(-1) === last.step) {
+      this.#undoStroke();
+      this.#takePatch(last.point, last.action);
+    } else this.#refresh();
+  }
+
   /** The ring that shows the brush, under the pointer. */
   #moveBrush(event, stage) {
     const ring = this.element?.querySelector('[data-brush]');
     const paint = this.paint;
-    if (!ring || !paint) return;
+    if (!ring || !paint || paint.patch) return;
     const rect = stage.getBoundingClientRect();
     ring.hidden = false;
     ring.style.left = `${event.clientX - rect.left}px`;
@@ -731,21 +827,31 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   #undoStroke() {
     const paint = this.paint;
     if (!paint?.undo.length || paint.saving) return;
-    setAlpha(paint.rgba, paint.undo.pop());
-    this.#show();
+    const step = paint.undo.pop();
+    paint.lastPatch = null;
+    putSnapshot(paint.work, step);
+    this.#show(step);
   }
 
   static #onErase() {
     return this.beginErasing();
   }
 
-  static #onToolErase() {
-    if (this.paint) this.paint.restore = false;
+  /** Which of the three things the pointer does. */
+  static #onTool(event, target) {
+    const paint = this.paint;
+    const action = target.dataset.tool;
+    if (!paint || !ACTIONS.includes(action) || (action === 'behind' && !paint.behind)) return;
+    paint.action = action;
+    this.#showGhost(action === 'restore');
     this.#refresh();
   }
 
-  static #onToolRestore() {
-    if (this.paint) this.paint.restore = true;
+  /** How it does it: with a brush, or a whole patch of one colour at a click. */
+  static #onHow(event, target) {
+    if (!this.paint) return;
+    this.paint.patch = target.dataset.how === 'patch';
+    this.#hideBrush();
     this.#refresh();
   }
 
@@ -754,13 +860,12 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#refresh();
   }
 
-  /** Bring back everything that was ever erased from this piece (one step, which can be undone). */
+  /** Bring everything back to the front, erased or sent behind (one step, which can be undone). */
   static #onRestoreAll() {
     const paint = this.paint;
     if (!paint || paint.saving) return;
-    paint.undo.push(copyAlpha(paint.rgba));
-    if (paint.undo.length > UNDO) paint.undo.shift();
-    setAlpha(paint.rgba, paint.full);
+    this.#remember(snapshot(paint.work));
+    bringAllBack(paint.work);
     this.#show();
     this.#refresh();
   }
@@ -770,13 +875,15 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#refresh();
   }
 
-  /** Save the erased picture as a new file and make it the piece's picture; the first picture is kept. */
+  /**
+   * Save the work: the picture in front as a new file, and the part sent behind the body as another. The first picture
+   * is kept, so anything can be brought back later.
+   */
   static async #onSaveErasing() {
     const paint = this.paint;
     if (!paint || paint.saving) return;
     const piece = this.piece;
-    const now = copyAlpha(paint.rgba);
-    if (now.every((a, i) => a === paint.begun[i])) {
+    if (sameAsSnapshot(paint.work, paint.begun)) {
       // Nothing was done.
       this.#endErasing();
       return this.#refresh();
@@ -784,17 +891,21 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     paint.saving = true;
     this.#refresh();
     try {
-      // With everything brought back, the piece is simply its first picture again.
-      const erased = isErased(paint.rgba, paint.full);
-      const src = erased ? await upload(await encode(paint.canvas), `${storageRoot()}/pieces/${piece.slot}`, `${piece.id}-${foundry.utils.randomID(6)}`)
-        : paint.baseline;
+      const state = workState(paint.work);
+      const folder = `${storageRoot()}/pieces/${piece.slot}`;
+      const stamp = foundry.utils.randomID(6);
+      // With everything back in front, the piece is simply its first picture again.
+      const src = state.changed ? await upload(await encode(paint.front.canvas), folder, `${piece.id}-${stamp}`) : paint.baseline;
+      const behind = state.behind && paint.behind ? await upload(await encode(paint.behind.canvas), folder, `${piece.id}-behind-${stamp}`) : null;
       await updateLibrary((library) => {
         const p = library.pieces[piece.id];
         if (!p) return;
         p.src = src;
-        p.original = erased ? paint.baseline : null;
+        p.original = state.changed ? paint.baseline : null;
+        // An image behind the body that is the piece's own is not this window's to change.
+        if (paint.behind) Object.assign(p, { behind, sent: Boolean(behind) });
       });
-      ui.notifications.info(fmt(erased ? 'Erase.Saved' : 'Erase.Restored', { name: piece.name }));
+      ui.notifications.info(fmt(state.changed ? 'Erase.Saved' : 'Erase.Restored', { name: piece.name }));
       this.#endErasing();
       // The piece's picture changed: draw the window again, where it was.
       await this.#redraw();

@@ -127,9 +127,18 @@ export async function listFiles(path) {
  * @param {string} name    The file's name without an extension.
  * @returns {Promise<string>} The saved file's path.
  */
-export async function upload(blob, folder, name) {
+export function upload(blob, folder, name) {
+  return uploadFile(new File([blob], `${name}.${EXTENSION[blob.type] ?? 'png'}`, { type: blob.type }), folder);
+}
+
+/**
+ * Save a file into the user data, under the name it has.
+ * @param {File} file
+ * @param {string} folder
+ * @returns {Promise<string>} The saved file's path.
+ */
+export async function uploadFile(file, folder) {
   await ensureFolder(folder);
-  const file = new File([blob], `${name}.${EXTENSION[blob.type] ?? 'png'}`, { type: blob.type });
   const response = await FilePicker().upload('data', folder, file, {}, { notify: false });
   if (!response?.path) throw new Error(loc('Error.Upload'));
   forgetImage(response.path);

@@ -2,7 +2,7 @@
 <div class="dr-fit-main">
   <div class="dr-viewport dr-checker" data-viewport>
     <div class="dr-stage" data-stage>
-      {{#if piece.behind}}<img class="dr-layer" data-follow src="{{piece.behind}}" alt="" draggable="false">{{/if}}
+      {{#if piece.behind}}<img class="dr-layer" data-follow data-behind src="{{piece.behind}}" alt="" draggable="false">{{/if}}
       <img class="dr-layer dr-base" src="{{base.src}}" alt="" draggable="false">
       <img class="dr-layer" data-follow data-piece src="{{piece.src}}" alt="" draggable="false">
       <div class="dr-box" data-box tabindex="0" aria-label="{{piece.name}}">
@@ -74,10 +74,17 @@
     <fieldset class="dr-fields">
       <legend>{{localize "DRESSINGROOM.Erase.Title"}}</legend>
       <div class="dr-buttons">
-        <button type="button" data-action="toolErase" class="active"><i class="fa-solid fa-eraser"></i> {{localize "DRESSINGROOM.Erase.Rub"}}</button>
-        <button type="button" data-action="toolRestore"><i class="fa-solid fa-paintbrush"></i> {{localize "DRESSINGROOM.Erase.Restore"}}</button>
+        <button type="button" data-action="tool" data-tool="erase" class="active"><i class="fa-solid fa-eraser"></i> {{localize "DRESSINGROOM.Erase.Rub"}}</button>
+        <button type="button" data-action="tool" data-tool="behind"><i class="fa-solid fa-layer-group"></i> {{localize "DRESSINGROOM.Erase.Behind"}}</button>
+        <button type="button" data-action="tool" data-tool="restore"><i class="fa-solid fa-paintbrush"></i> {{localize "DRESSINGROOM.Erase.Restore"}}</button>
       </div>
-      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Erase.Size"}}</span><input type="range" name="brush" min="2" max="200" step="1"></label>
+      <div class="dr-buttons">
+        <button type="button" data-action="how" data-how="brush" class="active"><i class="fa-solid fa-circle"></i> {{localize "DRESSINGROOM.Erase.Brush"}}</button>
+        <button type="button" data-action="how" data-how="patch"><i class="fa-solid fa-fill-drip"></i> {{localize "DRESSINGROOM.Erase.Patch"}}</button>
+      </div>
+      <label class="dr-slider" data-how-row="brush"><span>{{localize "DRESSINGROOM.Erase.Size"}}</span><input type="range" name="brush" min="2" max="200" step="1"></label>
+      <label class="dr-slider" data-how-row="patch" hidden><span>{{localize "DRESSINGROOM.Erase.Tolerance"}}</span><input type="range" name="tolerance" min="1" max="120" step="1"></label>
+      <p class="dr-note" data-tool-note></p>
       <div class="dr-buttons">
         <button type="button" data-action="undoStroke"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Erase.Undo"}}</button>
         <button type="button" data-action="restoreAll">{{localize "DRESSINGROOM.Erase.RestoreAll"}}</button>

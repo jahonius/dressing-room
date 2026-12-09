@@ -14,7 +14,10 @@
           <input type="text" data-edit="name" value="{{name}}" aria-label="{{localize "DRESSINGROOM.Name"}}">
           <div class="dr-card-foot">
             <span class="dr-note">{{width}}×{{height}}</span>
+            <span class="dr-card-buttons">
+            <button type="button" class="dr-icon" data-action="template" data-tooltip="DRESSINGROOM.Generate.Open" aria-label="{{localize "DRESSINGROOM.Generate.Open"}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
             <button type="button" class="dr-icon" data-action="deleteBase" data-tooltip="DRESSINGROOM.Library.DeleteBase" aria-label="{{localize "DRESSINGROOM.Library.DeleteBase"}}"><i class="fa-solid fa-trash"></i></button>
+            </span>
           </div>
         </article>
         {{/each}}
@@ -60,7 +63,7 @@
                 {{#if @root.hasBase}}<button type="button" class="dr-icon" data-action="fitPiece" data-tooltip="DRESSINGROOM.Room.Fit" aria-label="{{localize "DRESSINGROOM.Room.Fit"}}"><i class="fa-solid fa-up-down-left-right"></i></button>
                 <button type="button" class="dr-icon {{#if original}}active{{/if}}" data-action="erasePiece" data-tooltip="{{#if original}}DRESSINGROOM.Library.Erased{{else}}DRESSINGROOM.Library.ErasePiece{{/if}}" aria-label="{{localize "DRESSINGROOM.Library.ErasePiece"}}"><i class="fa-solid fa-eraser"></i></button>{{/if}}
                 {{#if behind}}
-                <button type="button" class="dr-icon active" data-action="clearBehind" data-tooltip="DRESSINGROOM.Library.BehindClear" aria-label="{{localize "DRESSINGROOM.Library.BehindClear"}}"><i class="fa-solid fa-layer-group"></i></button>
+                <button type="button" class="dr-icon active" data-action="clearBehind" data-tooltip="{{#if sent}}DRESSINGROOM.Library.BehindSent{{else}}DRESSINGROOM.Library.BehindClear{{/if}}" aria-label="{{localize "DRESSINGROOM.Library.BehindClear"}}"><i class="fa-solid fa-layer-group"></i></button>
                 {{else}}
                 <button type="button" class="dr-icon" data-action="pickBehind" data-tooltip="DRESSINGROOM.Library.BehindPick" aria-label="{{localize "DRESSINGROOM.Library.BehindPick"}}"><i class="fa-solid fa-layer-group"></i></button>
                 {{/if}}
@@ -101,6 +104,17 @@
           {{/each}}
         </tbody>
       </table>
+    </section>
+
+    <section class="dr-section">
+      <header>
+        <h3>{{localize "DRESSINGROOM.Transfer.Title"}}</h3>
+        <span class="dr-status" data-transfer-status hidden><i class="fa-solid"></i> <span></span></span>
+        <button type="button" data-action="exportLibrary" {{#unless hasAny}}disabled data-empty{{/unless}}><i class="fa-solid fa-file-export"></i> {{localize "DRESSINGROOM.Transfer.Export"}}</button>
+        <button type="button" data-action="importLibrary"><i class="fa-solid fa-file-import"></i> {{localize "DRESSINGROOM.Transfer.Import"}}</button>
+      </header>
+      <p class="dr-note">{{localize "DRESSINGROOM.Transfer.Hint"}}</p>
+      <input type="file" accept=".zip,application/zip" data-bundle hidden>
     </section>
 
     {{#if dressed}}

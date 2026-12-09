@@ -9,16 +9,21 @@
  * (drawing), core/ (the image processing and data, free of Foundry and the DOM) and apps/ (the windows).
  */
 import { FLAG, MODULE_ID, SETTING, loc } from './constants.mjs';
+import * as bundle from './core/bundle.mjs';
 import * as fit from './core/fit.mjs';
 import * as libraryCore from './core/library.mjs';
 import * as matte from './core/matte.mjs';
 import * as paint from './core/paint.mjs';
 import * as segment from './core/segment.mjs';
+import * as template from './core/template.mjs';
+import * as zip from './core/zip.mjs';
 import { applyLook, bake, dressedActors, isStale, listen, removeLook, requestBake, sweep } from './bake.mjs';
 import { canDress, getLibrary, getLook, getOutfits, libraryChanged, updateLibrary } from './store.mjs';
 import { focusSheetPortrait } from './sheet-focus.mjs';
+import { exportLibrary, importBundle, readBundle } from './transfer.mjs';
 import { DressingRoom } from './apps/dressing-room.mjs';
 import { FitEditor } from './apps/fit-editor.mjs';
+import { Generator } from './apps/generator.mjs';
 import { Importer } from './apps/importer.mjs';
 import { Library } from './apps/library.mjs';
 
@@ -166,8 +171,14 @@ const api = {
   open: (actor) => DressingRoom.open(resolveActor(actor)),
   /** Open the library (GM). */
   library: () => Library.open(),
-  /** Open the import window (GM): `{ as: 'sheet'|'piece'|'base', slot, src }`. */
+  /**
+   * Open the import window (GM): `{ as: 'sheet'|'piece'|'base'|'added', slot, src }`. `file` (a File) in place of `src`
+   * takes an image from this computer; for `as: 'added'` (a picture an image generator made from a base's template),
+   * `base` names the base.
+   */
   import: (options) => Importer.open(options),
+  /** Open the template window (GM), which makes what an image generator needs to draw on a base: `{ base, slot }`. */
+  generator: (options) => Generator.open(options),
   /** Open the fitting window (GM): `{ pieces: [ids], base, erase }`; `erase: true` opens it with the eraser out. */
   fit: (options) => FitEditor.open(options),
 
@@ -175,6 +186,14 @@ const api = {
   getLibrary,
   /** Change the library (GM): `updateLibrary(lib => { … })`. */
   updateLibrary,
+  /** The whole library and its pictures as one file, to take to another world: `{ blob, name, missing }`. */
+  exportLibrary,
+  /**
+   * Bring such a file (a File or Blob) into this world's library (GM). `{ replace: true }` takes the file's bases and
+   * pieces where the library has ones of the same id; otherwise those are kept. Returns counts of what was added,
+   * replaced and kept.
+   */
+  importLibrary: async (file, options) => importBundle(await readBundle(file), options),
   /** A character's look (`{ base, wear, tokenMode, tokenFrame }`) or null, and its saved outfits. */
   getLook: (actor) => getLook(resolveActor(actor)),
   getOutfits: (actor) => getOutfits(resolveActor(actor)),
@@ -228,7 +247,7 @@ const api = {
   canDress,
 
   /** The image processing and data functions, for scripts. */
-  core: { fit, library: libraryCore, matte, paint, segment },
+  core: { bundle, fit, library: libraryCore, matte, paint, segment, template, zip },
   FLAG,
   MODULE_ID
 };

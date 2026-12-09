@@ -149,7 +149,7 @@
   color: var(--color-text-secondary);
 }
 
-.dressing-room .dr-fields > label:not(.dr-check):not(.dr-slider):not(.dr-row) {
+.dressing-room .dr-fields > label:not(.dr-check):not(.dr-slider):not(.dr-row):not(.dr-stack) {
   display: grid;
   grid-template-columns: 1fr 84px 14px;
   align-items: center;
@@ -159,6 +159,21 @@
 .dressing-room .dr-fields > label > i {
   font-style: normal;
   color: var(--color-text-secondary);
+}
+
+.dressing-room .dr-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dressing-room .dr-stack textarea {
+  width: 100%;
+  min-height: 3em;
+  resize: vertical;
+  font-family: inherit;
+  font-size: var(--font-size-13, 13px);
+  line-height: 1.4;
 }
 
 .dressing-room .dr-slider {
@@ -758,6 +773,20 @@
 
 .dressing-room table.dr-slots td:last-child {
   width: 32px;
+}
+
+/* The question asked before a library file is brought in (a plain Foundry dialog). */
+.dr-transfer .dialog-content p {
+  margin: 0;
+}
+.dr-transfer .dialog-content label.dr-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.dr-transfer .dialog-content label.dr-check input {
+  flex: none;
+  margin: 2px 0 0;
 }
 
 /* The library button in the Actors sidebar. */

@@ -6,7 +6,7 @@
  *   version: 1,
  *   slots:  [{ id, name, z, multiple }],                 // z: drawing order; the base is 0, below 0 is behind it
  *   bases:  { [id]: { id, name, src, width, height, bounds, token } },
- *   pieces: { [id]: { id, name, slot, src, original, behind, width, height, origin, fits: { [baseId]: fit } } }
+ *   pieces: { [id]: { id, name, slot, src, original, behind, sent, width, height, origin, fits: { [baseId]: fit } } }
  * }
  * look = { base, wear: [pieceId…], tokenMode: 'frame'|'figure', tokenFrame: frame|null }
  * ```
@@ -14,7 +14,8 @@
  * canvas (see fit.mjs). A piece's `behind` is an optional second image drawn under the base with the same fit (the
  * back of a cloak, hair that falls behind the shoulders). Its `origin` names the sheet it was cut from: pieces of one
  * sheet are drawn at one scale, which gives the next of them a good starting fit. Its `original` is the picture it had
- * before parts of it were erased (null when nothing was): what erasing can bring back.
+ * before parts of it were erased or sent behind the body by hand (null when nothing was): what can be brought back.
+ * `sent` says its `behind` image is such a part of that first picture, not an image of its own.
  */
 import { cleanFit, cleanFrame, defaultFit, defaultTokenFrame, fitLike, proportionalHeight, sameCanvas } from './fit.mjs';
 
@@ -72,13 +73,16 @@ export function cleanLibrary(raw) {
     if (!p || typeof p.src !== 'string' || !p.src) continue;
     const fits = {};
     for (const [baseId, fit] of Object.entries(p.fits ?? {})) if (fit) fits[baseId] = cleanFit(fit);
+    const original = typeof p.original === 'string' && p.original && p.original !== p.src ? p.original : null;
+    const behind = typeof p.behind === 'string' && p.behind ? p.behind : null;
     lib.pieces[id] = {
       id,
       name: String(p.name ?? id),
       slot: lib.slots.some((s) => s.id === p.slot) ? p.slot : lib.slots[0].id,
       src: p.src,
-      original: typeof p.original === 'string' && p.original && p.original !== p.src ? p.original : null,
-      behind: typeof p.behind === 'string' && p.behind ? p.behind : null,
+      original,
+      behind,
+      sent: Boolean(p.sent) && Boolean(original) && Boolean(behind),
       width: size(p.width),
       height: size(p.height),
       origin: typeof p.origin === 'string' && p.origin ? p.origin : null,

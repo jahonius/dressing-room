@@ -16,23 +16,29 @@
         {{else}}
         <i class="fa-solid fa-image fa-3x"></i>
         <p>{{localize "DRESSINGROOM.Import.Empty"}}</p>
-        <button type="button" data-action="choose"><i class="fa-solid fa-folder-open"></i> {{localize "DRESSINGROOM.Import.Choose"}}</button>
+        <div class="dr-buttons">
+          <button type="button" data-action="choose"><i class="fa-solid fa-folder-open"></i> {{localize "DRESSINGROOM.Import.Choose"}}</button>
+          <button type="button" data-action="chooseLocal"><i class="fa-solid fa-computer"></i> {{localize "DRESSINGROOM.Import.ChooseLocal"}}</button>
+        </div>
         {{/if}}
       </div>
       {{/if}}
     </div>
 
     <aside class="dr-panel">
-      <div class="dr-row">
-        <button type="button" data-action="choose"><i class="fa-solid fa-folder-open"></i> {{localize "DRESSINGROOM.Import.Choose"}}</button>
-        <span class="dr-note dr-file" data-tooltip="{{file}}">{{file}}</span>
+      <div class="dr-buttons">
+        <button type="button" data-action="choose" data-tooltip="DRESSINGROOM.Import.ChooseHint"><i class="fa-solid fa-folder-open"></i> {{localize "DRESSINGROOM.Import.Choose"}}</button>
+        <button type="button" data-action="chooseLocal" data-tooltip="DRESSINGROOM.Import.ChooseLocalHint"><i class="fa-solid fa-computer"></i> {{localize "DRESSINGROOM.Import.ChooseLocal"}}</button>
+        <input type="file" accept="image/*" data-local hidden>
       </div>
+      {{#if file}}<span class="dr-note dr-file" data-tooltip="{{file}}">{{file}}</span>{{/if}}
 
       <label class="dr-row">
         <span>{{localize "DRESSINGROOM.Import.AsLabel"}}</span>
         <select name="as">{{selectOptions asChoices selected=as}}</select>
       </label>
       <p class="dr-note">{{asHint}}</p>
+      {{#if noBase}}<p class="dr-warn">{{localize "DRESSINGROOM.Fit.NoBase"}}</p>{{/if}}
 
       {{#if loaded}}
       <fieldset class="dr-fields">
@@ -84,11 +90,32 @@
         {{/if}}
       </fieldset>
       {{else}}
+      {{#if isAdded}}
+      <fieldset class="dr-fields">
+        <legend>{{localize "DRESSINGROOM.Import.Added"}}</legend>
+        {{#if manyBases}}
+        <label class="dr-row">
+          <span>{{localize "DRESSINGROOM.Import.AddedBase"}}</span>
+          <select name="addedBase">{{selectOptions bases selected=baseId valueAttr="id" labelAttr="name"}}</select>
+        </label>
+        {{/if}}
+        <label class="dr-slider">
+          <span data-tooltip="DRESSINGROOM.Import.AlikeHint">{{localize "DRESSINGROOM.Import.Alike"}}</span>
+          <input type="range" name="diffTolerance" min="4" max="120" step="1" value="{{diff.tolerance}}"><output>{{diff.tolerance}}</output>
+        </label>
+        <label class="dr-slider">
+          <span data-tooltip="DRESSINGROOM.Import.CleanHint">{{localize "DRESSINGROOM.Import.Clean"}}</span>
+          <input type="range" name="diffClean" min="0" max="8" step="1" value="{{diff.clean}}"><output>{{diff.clean}}</output>
+        </label>
+        <p class="dr-note">{{localize "DRESSINGROOM.Import.AddedHelp"}}</p>
+        {{#if oddShape}}<p class="dr-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "DRESSINGROOM.Import.OddShape"}}</p>{{/if}}
+      </fieldset>
+      {{/if}}
       <label class="dr-row">
         <span>{{localize "DRESSINGROOM.Name"}}</span>
         <input type="text" name="name" value="{{name}}">
       </label>
-      {{#if isPiece}}
+      {{#if hasSlot}}
       <label class="dr-row">
         <span>{{localize "DRESSINGROOM.Slot.Label"}}</span>
         <select name="slot">{{selectOptions slots selected=slot valueAttr="id" labelAttr="name"}}</select>

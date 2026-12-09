@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- **Send parts of a piece behind the body**, in the eraser: hair that falls behind the shoulders, the back of a cloak.
+  They are drawn under the figure instead of over it, from the same picture, and can be brought back to the front.
+- **Erase, send behind or bring back a whole patch at a click**: a patch of one colour is taken all at once, with a
+  tolerance for how alike its colours must be. The brush is still there.
+- **Move a library to another world**: Export saves the bases, slots, pieces, placements and their pictures as one
+  file; Import brings such a file in, adding what is missing and keeping or replacing what is there already.
+- **A new piece from an image generator**, by hand: the wand on a base makes a template picture and a request to give
+  to a generator; the picture it draws is brought back in, everything that is the same as the base is taken out, and
+  the rest becomes a piece already in its place. The generator's whole picture is kept, so the eraser can bring back
+  anything that was taken out with the figure. The module itself sends nothing anywhere.
+- The import window takes a picture straight from this computer, as well as from the server's files.
+
 ## 0.2.0
 
 - **Pin a spot** in the placing window: click a spot of the piece (a collar, a waistline) and it stays where it is on
