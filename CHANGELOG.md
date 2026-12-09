@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- **Have Gemini draw a new piece**, from the template window: with a Gemini API key, *Draw it* sends the base
+  figure's picture and your description to Google's Gemini API (`gemini-nano-banana-3`) and brings the picture it
+  draws straight into the import window. The figure goes on a transparent background, and comes back on one.
+- **Have Gemini cut the piece out**, in the import window: instead of comparing the picture with the base, Gemini is
+  asked to isolate the new piece, and its outline is used. The colours stay the picture's own.
+- The key is kept in the Gamemaster's browser, never in the world's data. Nothing is sent to Google except at those
+  two buttons; carrying a template to a generator by hand works as before.
+- A module setting names the Gemini model, for when Google replaces it.
+
 ## 0.3.0
 
 - **Send parts of a piece behind the body**, in the eraser: hair that falls behind the shoulders, the back of a cloak.

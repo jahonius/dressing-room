@@ -8,8 +8,11 @@
  * the base's canvas.
  */
 
-/** The shapes (width : height) image generators commonly draw in. */
-export const SHAPES = Object.freeze([[1, 1], [4, 5], [3, 4], [2, 3], [9, 16], [5, 4], [4, 3], [3, 2], [16, 9], [21, 9]]);
+/**
+ * The shapes (width : height) image generators draw in. Every one is a shape Gemini can be asked for
+ * (core/gemini.mjs `ASPECTS`), so a template can be sent to it as it is.
+ */
+export const SHAPES = Object.freeze([[1, 1], [4, 5], [3, 4], [2, 3], [9, 16], [1, 4], [1, 8], [5, 4], [4, 3], [3, 2], [16, 9], [21, 9], [4, 1], [8, 1]]);
 
 /** Flat colours a figure can be put on, to be told from it afterwards. */
 export const KEYS = Object.freeze([
@@ -269,4 +272,36 @@ export function differenceLayer(generated, template, width, height, { tolerance 
     }
   }
   return out;
+}
+
+/**
+ * A picture seen through a mask: what of it lies where the mask is solid. For a piece that was cut out of a picture
+ * by other means (an image model asked to isolate it): the mask says where the piece is, and the colours stay the
+ * picture's own.
+ * @param {Uint8ClampedArray} picture  RGBA.
+ * @param {Uint8ClampedArray} mask     RGBA of the same size; only its alpha counts.
+ * @param {number} width
+ * @param {number} height
+ * @param {object} [options]
+ * @param {number} [options.floor=16]  Mask alpha below this is nothing: the haze an image model leaves in what it
+ *   calls transparent.
+ * @returns {{layer: Uint8ClampedArray, kept: number, astray: number}}  `kept`: how many of the picture's solid pixels
+ *   stay. `astray`: the share (0–1) of the mask's solid pixels that lie where the picture has nothing: a mask that
+ *   does not line up with the picture has many.
+ */
+export function maskLayer(picture, mask, width, height, { floor = 16 } = {}) {
+  const layer = new Uint8ClampedArray(picture);
+  let kept = 0;
+  let solid = 0;
+  let astray = 0;
+  for (let p = 3; p < width * height * 4; p += 4) {
+    const m = mask[p] < floor ? 0 : mask[p];
+    if (m >= 128) {
+      solid++;
+      if (picture[p] < 16) astray++;
+    }
+    layer[p] = Math.round((picture[p] * m) / 255);
+    if (layer[p] >= 128) kept++;
+  }
+  return { layer, kept, astray: solid ? astray / solid : 0 };
 }

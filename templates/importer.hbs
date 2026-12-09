@@ -99,6 +99,13 @@
           <select name="addedBase">{{selectOptions bases selected=baseId valueAttr="id" labelAttr="name"}}</select>
         </label>
         {{/if}}
+        {{#if cut.used}}
+        <p class="dr-note" data-cut-used><i class="fa-solid fa-scissors"></i> {{localize "DRESSINGROOM.Import.CutUsed"}}</p>
+        {{#if cut.astray}}<p class="dr-warn" data-cut-astray><i class="fa-solid fa-triangle-exclamation"></i> {{localize "DRESSINGROOM.Import.CutAstray"}}</p>{{/if}}
+        <div class="dr-buttons">
+          <button type="button" data-action="dropCut"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Import.CutDrop"}}</button>
+        </div>
+        {{else}}
         <label class="dr-slider">
           <span data-tooltip="DRESSINGROOM.Import.AlikeHint">{{localize "DRESSINGROOM.Import.Alike"}}</span>
           <input type="range" name="diffTolerance" min="4" max="120" step="1" value="{{diff.tolerance}}"><output>{{diff.tolerance}}</output>
@@ -107,7 +114,21 @@
           <span data-tooltip="DRESSINGROOM.Import.CleanHint">{{localize "DRESSINGROOM.Import.Clean"}}</span>
           <input type="range" name="diffClean" min="0" max="8" step="1" value="{{diff.clean}}"><output>{{diff.clean}}</output>
         </label>
+        {{/if}}
         <p class="dr-note">{{localize "DRESSINGROOM.Import.AddedHelp"}}</p>
+        {{#if cut.can}}
+        <label class="dr-row">
+          <span data-tooltip="DRESSINGROOM.Import.CutWhatHint">{{localize "DRESSINGROOM.Import.CutWhat"}}</span>
+          <input type="text" name="cutWhat" value="{{cut.what}}" {{#if cut.busy}}disabled{{/if}}>
+        </label>
+        <div class="dr-buttons">
+          <button type="button" data-action="cutOut" data-tooltip="DRESSINGROOM.Import.CutHint" {{#if cut.busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "DRESSINGROOM.Import.Cut"}}</button>
+          {{#if cut.busy}}<button type="button" data-action="cancelCut"><i class="fa-solid fa-xmark"></i> {{localize "DRESSINGROOM.Import.CancelCut"}}</button>{{/if}}
+        </div>
+        {{#if cut.busy}}<p class="dr-status" data-cutting><i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Import.Cutting"}}</p>{{/if}}
+        {{else}}{{#if cut.noKey}}
+        <p class="dr-note" data-cut-nokey>{{localize "DRESSINGROOM.Import.CutNoKey"}}</p>
+        {{/if}}{{/if}}
         {{#if oddShape}}<p class="dr-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "DRESSINGROOM.Import.OddShape"}}</p>{{/if}}
       </fieldset>
       {{/if}}

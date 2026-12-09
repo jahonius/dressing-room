@@ -110,7 +110,8 @@
 }
 
 .dressing-room .dr-row > select,
-.dressing-room .dr-row > input[type="text"] {
+.dressing-room .dr-row > input[type="text"],
+.dressing-room .dr-row > input[type="password"] {
   flex: 1;
   min-width: 0;
 }

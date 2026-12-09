@@ -240,12 +240,23 @@
       "DoPiece": "Import the piece",
       "DoBase": "Import the base figure",
       "DonePieces": "Pieces added to the library: {n}",
-      "DoneBase": "{name} was added to the library as a base figure."
+      "DoneBase": "{name} was added to the library as a base figure.",
+      "Cut": "Have Gemini cut it out",
+      "CutHint": "Sends this picture to Google's Gemini API and asks it to isolate the new piece. It can tell a piece from the figure where the two are the same colour, which comparing cannot. One more picture charged to your API key.",
+      "CutWhat": "The new piece",
+      "CutWhatHint": "What to cut out, in a few words: Gemini is asked for this and nothing else.",
+      "Cutting": "Gemini is cutting it out. This can take a minute or more.",
+      "CutUsed": "Cut out by Gemini. The colours are this picture's own; only the outline is Gemini's.",
+      "CutDrop": "Compare with the base instead",
+      "CutAstray": "Gemini's cut-out does not line up with this picture: part of it lies where the picture has nothing. Try again, or compare with the base instead.",
+      "CutEmpty": "Gemini's cut-out left nothing of this picture. Comparing with the base instead.",
+      "CutNoKey": "Gemini can cut the piece out instead, once an API key is entered in the template window (the wand on a base).",
+      "CancelCut": "Cancel"
     },
     "Generate": {
       "Open": "Make a template for an image generator, to have it draw a new piece on this base",
       "Title": "Dressing Room: Template for an image generator",
-      "Intro": "An image generator can draw a new piece for this figure. This window makes what to give it; nothing is sent anywhere from here.",
+      "Intro": "An image generator can draw a new piece for this figure: Google's Gemini straight from here, or any other by hand.",
       "Step1": "1. What to add",
       "What": "Describe it",
       "WhatExample": "a long dark green travelling cloak with a hood, worn open",
@@ -260,16 +271,32 @@
         "cyan": "cyan",
         "yellow": "yellow"
       },
-      "Step2": "2. Give these to the generator",
+      "Step2": "Or by hand: give these to a generator",
       "SaveTemplate": "Save the template picture",
       "PromptLabel": "The request to go with it",
       "Copy": "Copy the request",
       "Copied": "The request was copied.",
-      "Step2Help": "Use a generator that edits a picture it is given (Gemini in Google AI Studio, for one). Attach the template, paste the request, and save the picture it draws. If it moves or redraws the figure, ask again: the closer it keeps to the template, the cleaner the piece.",
-      "Step3": "3. Bring back what it drew",
+      "Step2Help": "Any generator that edits a picture it is given will do. Attach the template, paste the request, and save the picture it draws. If it moves or redraws the figure, ask again: the closer it keeps to the template, the cleaner the piece.",
+      "Step3": "…and bring back what it drew",
       "BringIn": "Choose the picture it made",
       "Step3Help": "The import window opens on it, takes out everything that is the same as the base, and keeps the rest as a piece, already in its place on this base.",
-      "Prompt": "This picture shows a character standing on a flat {colour} background. Draw this exact picture again with one addition: {what}. Change nothing else: keep the character's pose, body, face, proportions, position and size in the frame exactly as they are, in the same art style and lighting, on the same flat {colour} ({hex}) background with no shadow, floor or scenery. Do not crop, zoom, mirror or move the figure, and keep the picture's shape ({shape}). Do not use {colour} anywhere in what you add."
+      "Prompt": "This picture shows a character standing on a flat {colour} background. Draw this exact picture again with one addition: {what}. Change nothing else: keep the character's pose, body, face, proportions, position and size in the frame exactly as they are, in the same art style and lighting, on the same flat {colour} ({hex}) background with no shadow, floor or scenery. Do not crop, zoom, mirror or move the figure, and keep the picture's shape ({shape}). Do not use {colour} anywhere in what you add.",
+      "Direct": "2. Have Gemini draw it",
+      "DirectNote": "This sends the figure's picture and your description from this browser to Google's Gemini API, and nothing else. Each picture is charged to your API key.",
+      "ApiKey": "API key",
+      "ApiKeyPlaceholder": "Paste a Gemini API key",
+      "ApiKeySaved": "A key is saved in this browser. Paste another to replace it.",
+      "ApiKeyHint": "A key from Google AI Studio (aistudio.google.com); this model needs a paid plan. It is kept in this browser only: not in the world's data, where players could read it.",
+      "ForgetKey": "Forget the key saved in this browser",
+      "KeyForgotten": "The API key was removed from this browser.",
+      "Size": "Size",
+      "SizeHint": "How large a picture to ask for. Larger costs more; 2K is plenty for most figures.",
+      "Draw": "Draw it",
+      "Drawing": "Gemini is drawing. This can take a minute or more.",
+      "CancelDraw": "Cancel",
+      "NeedWhat": "Describe what to add first.",
+      "DirectPrompt": "This picture shows a character on a transparent background. Draw this exact picture again with one addition: {what}. Change nothing else: keep the character's pose, body, face, proportions, position and size in the frame exactly as they are, in the same art style and lighting. Keep the background fully transparent, with no shadow, floor or scenery. Do not crop, zoom, mirror or move the figure.",
+      "CutPrompt": "Segment and extract only this from the picture, onto a transparent background: {what}. Keep it at its original canvas position, scale, lighting, and edge detail. Leave out the character wearing it: no skin, face, hair or body, and nothing else the character wears."
     },
     "Setting": {
       "LibraryHint": "Base figures, pieces and slots.",
@@ -282,7 +309,20 @@
       "playersChange": "Players change their own looks",
       "playersChangeHint": "Let players open the dressing room for characters they own. A Gamemaster's client draws the pictures for players who can't upload files.",
       "sheetFocus": "Show the face on sheets",
-      "sheetFocusHint": "A look's portrait is the whole figure. Where a character sheet crops the portrait to fill a small frame, show the part around the face."
+      "sheetFocusHint": "A look's portrait is the whole figure. Where a character sheet crops the portrait to fill a small frame, show the part around the face.",
+      "geminiModel": "Gemini image model",
+      "geminiModelHint": "The model asked to draw new pieces and to cut them out. Change it only when Google replaces the model."
+    },
+    "Gemini": {
+      "NoKey": "Enter a Gemini API key first.",
+      "Cancelled": "Called off.",
+      "TimedOut": "Gemini took too long to answer. Try again.",
+      "Unreachable": "Could not reach Google's Gemini API from this browser. Check the connection, and that nothing (an ad blocker, a firewall) blocks generativelanguage.googleapis.com.",
+      "BadKey": "Google did not accept the API key: {message}",
+      "Quota": "Google's limit for this key was reached: {message}",
+      "Refused": "Gemini refused the request ({status}): {message}",
+      "NoPicture": "Gemini answered without a picture.",
+      "NoPictureSaid": "Gemini answered without a picture: {said}"
     }
   }
 }

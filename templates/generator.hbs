@@ -27,20 +27,43 @@
           <textarea name="what" rows="2" placeholder="{{localize "DRESSINGROOM.Generate.WhatExample"}}">{{what}}</textarea>
         </label>
         <label class="dr-row">
-          <span data-tooltip="DRESSINGROOM.Generate.KeyHint">{{localize "DRESSINGROOM.Generate.Key"}}</span>
-          <select name="key">{{selectOptions keys selected=key valueAttr="id" labelAttr="name"}}</select>
+          <span>{{localize "DRESSINGROOM.Slot.Label"}}</span>
+          <select name="slot">{{selectOptions slots selected=slot valueAttr="id" labelAttr="name"}}</select>
         </label>
+      </fieldset>
+
+      <fieldset class="dr-fields" data-direct>
+        <legend>{{localize "DRESSINGROOM.Generate.Direct"}}</legend>
+        <label class="dr-row">
+          <span data-tooltip="DRESSINGROOM.Generate.ApiKeyHint">{{localize "DRESSINGROOM.Generate.ApiKey"}}</span>
+          <input type="password" name="apiKey" value="" autocomplete="off" spellcheck="false" placeholder="{{#if hasKey}}{{localize "DRESSINGROOM.Generate.ApiKeySaved"}}{{else}}{{localize "DRESSINGROOM.Generate.ApiKeyPlaceholder"}}{{/if}}">
+          {{#if hasKey}}<button type="button" class="dr-icon" data-action="forgetKey" data-tooltip="DRESSINGROOM.Generate.ForgetKey" aria-label="{{localize "DRESSINGROOM.Generate.ForgetKey"}}"><i class="fa-solid fa-trash"></i></button>{{/if}}
+        </label>
+        <label class="dr-row">
+          <span data-tooltip="DRESSINGROOM.Generate.SizeHint">{{localize "DRESSINGROOM.Generate.Size"}}</span>
+          <select name="drawSize">{{selectOptions sizes selected=drawSize valueAttr="id" labelAttr="name"}}</select>
+        </label>
+        <div class="dr-buttons">
+          <button type="button" class="dr-primary" data-action="draw" {{#unless canDraw}}disabled{{/unless}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "DRESSINGROOM.Generate.Draw"}}</button>
+          {{#if drawing}}<button type="button" data-action="cancelDraw"><i class="fa-solid fa-xmark"></i> {{localize "DRESSINGROOM.Generate.CancelDraw"}}</button>{{/if}}
+        </div>
+        {{#if drawing}}<p class="dr-status"><i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Generate.Drawing"}}</p>{{/if}}
+        <p class="dr-note">{{localize "DRESSINGROOM.Generate.DirectNote"}}</p>
       </fieldset>
 
       <fieldset class="dr-fields">
         <legend>{{localize "DRESSINGROOM.Generate.Step2"}}</legend>
+        <label class="dr-row">
+          <span data-tooltip="DRESSINGROOM.Generate.KeyHint">{{localize "DRESSINGROOM.Generate.Key"}}</span>
+          <select name="key">{{selectOptions keys selected=key valueAttr="id" labelAttr="name"}}</select>
+        </label>
         <div class="dr-buttons">
           <button type="button" data-action="saveTemplate" {{#unless drawn}}disabled{{/unless}}><i class="fa-solid fa-download"></i> {{localize "DRESSINGROOM.Generate.SaveTemplate"}}</button>
           <span class="dr-note">{{size}}</span>
         </div>
         <label class="dr-stack">
           <span>{{localize "DRESSINGROOM.Generate.PromptLabel"}}</span>
-          <textarea name="prompt" rows="7" readonly>{{prompt}}</textarea>
+          <textarea name="prompt" rows="5" readonly>{{prompt}}</textarea>
         </label>
         <div class="dr-buttons">
           <button type="button" data-action="copyPrompt"><i class="fa-solid fa-copy"></i> {{localize "DRESSINGROOM.Generate.Copy"}}</button>
@@ -50,12 +73,8 @@
 
       <fieldset class="dr-fields">
         <legend>{{localize "DRESSINGROOM.Generate.Step3"}}</legend>
-        <label class="dr-row">
-          <span>{{localize "DRESSINGROOM.Slot.Label"}}</span>
-          <select name="slot">{{selectOptions slots selected=slot valueAttr="id" labelAttr="name"}}</select>
-        </label>
         <div class="dr-buttons">
-          <button type="button" class="dr-primary" data-action="bringIn"><i class="fa-solid fa-file-import"></i> {{localize "DRESSINGROOM.Generate.BringIn"}}</button>
+          <button type="button" data-action="bringIn"><i class="fa-solid fa-file-import"></i> {{localize "DRESSINGROOM.Generate.BringIn"}}</button>
         </div>
         <p class="dr-note">{{localize "DRESSINGROOM.Generate.Step3Help"}}</p>
         <input type="file" accept="image/*" data-generated hidden>

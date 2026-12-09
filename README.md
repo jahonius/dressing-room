@@ -103,24 +103,42 @@ falls behind the shoulders.
 
 ## A new piece from an image generator
 
-A generator that edits a picture it is given (Gemini in Google AI Studio, for one) can draw a new piece on a base
-figure. Dressing Room sends nothing anywhere: it makes what to give the generator, and reads what comes back.
+An image generator that edits a picture it is given can draw a new piece on a base figure. Click the wand on the
+base's card in the library and describe what to add (*a long dark green travelling cloak with a hood, worn open*).
+Then either:
 
-1. On the base's card in the library, click the wand. Describe what to add (*a long dark green travelling cloak with a
-   hood, worn open*), then *Save the template picture* (the figure on a flat colour, in a shape generators draw in)
-   and *Copy the request* that goes with it.
-2. Give both to the generator, and save the picture it draws.
-3. *Choose the picture it made.* The import window takes the background off and everything that is the same as the
-   base out, and keeps the rest as a piece that is already in its place on that base. *Same as the base* sets how
-   different a spot must be to count as added; *Clean up* drops the thin outlines left where the figure was redrawn a
-   pixel off.
-4. The fitting window opens on the new piece. The generator's whole picture is kept as the piece's first picture, so
+**Have Gemini draw it.** Paste a Gemini API key (from [Google AI Studio](https://aistudio.google.com); the model
+needs a paid plan) and click *Draw it*. The figure's picture and your description are sent from your browser to
+Google's Gemini API, and the picture it draws comes straight back into the import window.
+
+- This is the only thing the module ever sends outside your Foundry server, and only when you press *Draw it* or
+  *Have Gemini cut it out*. What goes is the base figure's picture (or, for cutting out, the picture being imported)
+  and the words of the request; no names, no world data.
+- The key is kept in your browser only: not in the world's data, where players could read it. The trash button
+  beside the field removes it. On Google's side the key can be restricted to your server's address.
+- Each picture is charged to the key. *Size* sets how large a picture is asked for.
+- The model is `gemini-nano-banana-3`; a module setting changes it when Google replaces it.
+
+**Or carry it to a generator by hand.** *Save the template picture* (the figure on a flat colour, in a shape
+generators draw in) and *Copy the request* that goes with it; give both to any generator, save the picture it draws,
+and *Choose the picture it made*.
+
+Either way the import window then finds what was added:
+
+1. It takes out everything that is the same as the base, and keeps the rest as a piece that is already in its place
+   on that base. *Same as the base* sets how different a spot must be to count as added; *Clean up* drops the thin
+   outlines left where the figure was redrawn a pixel off.
+2. With a key, *Have Gemini cut it out* asks Gemini to isolate the new piece instead (one more picture). It can tell
+   a piece from the figure where the two are the same colour, which comparing cannot. Only the outline is taken from
+   Gemini's answer; the colours stay those of the picture. If the cut-out does not line up, the window says so, and
+   *Compare with the base instead* goes back.
+3. The fitting window opens on the new piece. The generator's whole picture is kept as the piece's first picture, so
    the eraser there (*Tidy a piece's picture*, above) can rub out what is left of the figure, and *Bring back* any
-   part of the piece that went with it: a strap the colour of skin, say.
+   part of the piece that went with it.
 
-How clean the piece comes out depends on how closely the generator kept to the template. If it moved or redrew the
-figure, ask it again. A piece made this way is placed on the base it was drawn on; on another base it is placed by
-hand like any other.
+How clean the piece comes out depends on how closely the generator kept to the figure. If it moved or redrew it, ask
+again. A piece made this way is placed on the base it was drawn on; on another base it is placed by hand like any
+other.
 
 ## Moving a library to another world
 
@@ -156,7 +174,7 @@ dr.generator({ base: 'figure' });                  // the template window for a 
 
 `actor` can be an Actor, a Token, or an actor's id or name. `dr.getLibrary()` returns the bases, slots and pieces;
 `dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths, the eraser's brush,
-finding what a generator added, reading and writing a library file).
+finding what a generator added, building a Gemini request, reading and writing a library file).
 
 ## Where things are kept
 
@@ -176,10 +194,12 @@ node tools/headless.mjs tools/scenarios/more.mjs     # then: outfits, tokens on 
 node tools/headless.mjs tools/scenarios/edit.mjs     # then: the pin and the eraser, with the mouse
 node tools/headless.mjs tools/scenarios/transfer.mjs # then: exporting the library and importing it again
 node tools/headless.mjs tools/scenarios/generate.mjs # then: a template, and a piece from a made-up generator's picture
+node tools/headless.mjs tools/scenarios/direct.mjs   # then: drawing and cutting out with Gemini, played by the script
 ```
 
 `tools/headless.mjs` starts a Foundry of its own on a spare port with a data folder of its own (its header lists the
 settings), so it never touches a world you play in. The later scenarios use the library `smoke.mjs` leaves behind.
+`direct.mjs` answers every request to Google's address itself: no key is needed, and nothing leaves the machine.
 
 ## Licence
 

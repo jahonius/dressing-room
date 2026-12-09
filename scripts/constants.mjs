@@ -20,7 +20,11 @@ export const SETTING = Object.freeze({
   tokenSize: 'tokenSize',
   importSize: 'importSize',
   playersChange: 'playersChange',
-  sheetFocus: 'sheetFocus'
+  sheetFocus: 'sheetFocus',
+  /** The Gamemaster's Gemini API key: a client setting, kept in the browser and never in the world. */
+  geminiKey: 'geminiKey',
+  geminiModel: 'geminiModel',
+  geminiSize: 'geminiSize'
 });
 
 export const SOCKET = `module.${MODULE_ID}`;

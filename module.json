@@ -2,7 +2,7 @@
   "id": "dressing-room",
   "title": "Dressing Room",
   "description": "Layered character appearances: a base figure with changeable hair, clothing and accessories, composed into the character's portrait and token. Includes a tool that cuts pieces out of a sheet of drawings and places them on a base.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "authors": [
     {
       "name": "Jon"
@@ -36,5 +36,5 @@
     "requires": []
   },
   "manifest": "https://github.com/jahonius/dressing-room/releases/latest/download/module.json",
-  "download": "https://github.com/jahonius/dressing-room/releases/download/v0.3.0/module.zip"
+  "download": "https://github.com/jahonius/dressing-room/releases/download/v0.4.0/module.zip"
 }

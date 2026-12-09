@@ -11,6 +11,7 @@
 import { FLAG, MODULE_ID, SETTING, loc } from './constants.mjs';
 import * as bundle from './core/bundle.mjs';
 import * as fit from './core/fit.mjs';
+import * as geminiCore from './core/gemini.mjs';
 import * as libraryCore from './core/library.mjs';
 import * as matte from './core/matte.mjs';
 import * as paint from './core/paint.mjs';
@@ -93,6 +94,18 @@ Hooks.once('init', () => {
     config: true,
     type: Boolean,
     default: true
+  });
+  // Drawing with Google's Gemini API (scripts/gemini.mjs). The key stays in the Gamemaster's browser: a world setting
+  // can be read by every player.
+  game.settings.register(MODULE_ID, SETTING.geminiKey, { scope: 'client', config: false, type: String, default: '' });
+  game.settings.register(MODULE_ID, SETTING.geminiSize, { scope: 'client', config: false, type: String, default: '2K' });
+  game.settings.register(MODULE_ID, SETTING.geminiModel, {
+    name: 'DRESSINGROOM.Setting.geminiModel',
+    hint: 'DRESSINGROOM.Setting.geminiModelHint',
+    scope: 'world',
+    config: true,
+    type: String,
+    default: geminiCore.DEFAULT_MODEL
   });
 
   game.modules.get(MODULE_ID).api = api;
@@ -247,7 +260,7 @@ const api = {
   canDress,
 
   /** The image processing and data functions, for scripts. */
-  core: { bundle, fit, library: libraryCore, matte, paint, segment, template, zip },
+  core: { bundle, fit, gemini: geminiCore, library: libraryCore, matte, paint, segment, template, zip },
   FLAG,
   MODULE_ID
 };

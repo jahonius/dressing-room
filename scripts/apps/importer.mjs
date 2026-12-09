@@ -16,7 +16,9 @@ import { defaultTokenFrame } from '../core/fit.mjs';
 import { hashString, slugify, uniqueId } from '../core/library.mjs';
 import { alphaBounds, despill, hasTransparency, removeBackground } from '../core/matte.mjs';
 import { analyseSheet, clearDust, cutGroup, groupRect, mergeGroups, readingOrder, regroup, splitGroup } from '../core/segment.mjs';
-import { canvasIn, differenceLayer, templatePlan } from '../core/template.mjs';
+import { nearestAspect } from '../core/gemini.mjs';
+import { canvasIn, differenceLayer, maskLayer, templatePlan } from '../core/template.mjs';
+import { GeminiError, askGemini, getKey, getSize } from '../gemini.mjs';
 import { baseName, canvasOf, encode, loadImage, nameFromFile, newCanvas, readPixels, upload } from '../images.mjs';
 import { getLibrary, storageRoot, updateLibrary } from '../store.mjs';
 import { FitEditor } from './fit-editor.mjs';
@@ -27,6 +29,10 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const POCKET = 0.0002;
 /** The same in a picture made from a template: its background is a colour nothing else has, so any patch of it goes. */
 const KEY_POCKET = 0.00002;
+/** A cut-out with more than this share of it lying where the picture has nothing does not line up with the picture. */
+const ASTRAY = 0.08;
+/** The longer side of a picture sent to be cut out, at most: the outline needs no more. */
+const CUT_SIDE = 2048;
 /** Round what a generator added, this share of the picture's longer side is kept with it: room to bring parts back. */
 const ADDED_MARGIN = 0.04;
 
@@ -47,9 +53,10 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
    * Open the import window.
-   * @param {{as?: 'sheet'|'piece'|'base'|'added', slot?: string, src?: string, file?: File, base?: string, name?: string}} [options]
+   * @param {{as?: 'sheet'|'piece'|'base'|'added', slot?: string, src?: string, file?: File, base?: string, name?: string, what?: string}} [options]
    *   `src`: an image among the server's files; `file`: one from this computer. `base`: for `as: 'added'`, the base
-   *   the picture was made from. `name`: what to call the piece.
+   *   the picture was made from. `name`: what to call the piece. `what`: for `as: 'added'`, what was added, in the
+   *   words the generator was given.
    */
   static open(options = {}) {
     if (!game.user.isGM) return null;
@@ -79,6 +86,13 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     this.diff = { tolerance: 40, clean: 2 };
     this.template = null;
     this.cutout = null;
+    /** What was added, in words: what Gemini is asked to cut out. */
+    this.what = typeof start.what === 'string' && start.what.trim() ? start.what.trim() : null;
+    /** Where the new piece is, as Gemini cut it out: `{ data }`, RGBA of the picture's size whose alpha is the mask. */
+    this.mask = null;
+    /** While Gemini is cutting: what calls it off. */
+    this.cutting?.abort();
+    this.cutting = null;
     this.src = null;
     /** The file's name, to show and to name things after. */
     this.label = '';
@@ -121,6 +135,9 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       choose: Importer.#onChoose,
       chooseLocal: Importer.#onChooseLocal,
+      cutOut: Importer.#onCutOut,
+      cancelCut: Importer.#onCancelCut,
+      dropCut: Importer.#onDropCut,
       select: Importer.#onSelect,
       merge: Importer.#onMerge,
       split: Importer.#onSplit,
@@ -134,6 +151,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _onClose(options) {
     if (Importer.#instance === this) Importer.#instance = null;
+    this.cutting?.abort();
     this.#forgetLocal();
     super._onClose(options);
   }
@@ -171,6 +189,10 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       this.items = [];
       this.selected.clear();
       this.template = null;
+      // A cut-out belongs to the picture it was made from.
+      this.cutting?.abort();
+      this.cutting = null;
+      this.mask = null;
       if (this.as === 'added') await this.#prepareTemplate();
       if (turn !== this.#loads) return;
       this.#process();
@@ -221,7 +243,15 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     this.cutout = null;
     if (added) {
       // What the generator added, on the base's canvas and nothing more: it then lines up with the base by itself.
-      const layer = differenceLayer(pixels, this.template.data, width, height, this.diff);
+      // Where Gemini cut the piece out, its outline is taken; otherwise the picture is compared with the base.
+      let layer;
+      if (this.mask) {
+        const cut = maskLayer(pixels, this.mask.data, width, height);
+        layer = cut.layer;
+        Object.assign(this.mask, { kept: cut.kept, astray: cut.astray });
+      } else {
+        layer = differenceLayer(pixels, this.template.data, width, height, this.diff);
+      }
       // The picture as it came, figure and all: kept as the piece's first picture, so that the eraser can bring back
       // whatever was wrongly taken out with the figure.
       this.cutout = cropPixels(pixels, width, this.template.where);
@@ -297,6 +327,15 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       manyBases: Object.keys(library.bases).length > 1,
       baseId: this.baseId,
       diff: this.diff,
+      // Having Gemini cut the piece out: offered when there is a key to ask with.
+      cut: {
+        can: isAdded && loaded && Boolean(this.template) && Boolean(getKey()),
+        noKey: isAdded && !getKey(),
+        what: this.what ?? this.name,
+        busy: Boolean(this.cutting),
+        used: Boolean(this.mask),
+        astray: (this.mask?.astray ?? 0) > ASTRAY
+      },
       // The generator was asked to keep the template's shape; when it did not, the piece may sit wrong.
       oddShape: isAdded && Boolean(this.template) && !this.template.where.sameShape,
       noBase: isAdded && !this.baseId,
@@ -310,7 +349,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       captions: this.captions,
       canMerge: this.selected.size > 1,
       canSplit: [...this.selected].some((i) => this.items[i]?.group.components.length > 1),
-      canImport: loaded && !this.busy && (isSheet ? count > 0 : Boolean(this.name.trim())) && (!isAdded || Boolean(this.template)),
+      canImport: loaded && !this.busy && !this.cutting && (isSheet ? count > 0 : Boolean(this.name.trim())) && (!isAdded || Boolean(this.template)),
       importLabel: isSheet ? fmt('Import.DoPieces', { n: count }) : loc(this.as === 'base' ? 'Import.DoBase' : 'Import.DoPiece')
     };
     if (!loaded) return context;
@@ -359,6 +398,7 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
       });
     }
     on('[name="name"]', 'change', (e) => { this.name = e.currentTarget.value; this.render(); });
+    on('[name="cutWhat"]', 'change', (e) => { this.what = e.currentTarget.value.trim() || null; });
     on('[name="slot"]', 'change', (e) => {
       this.slot = e.currentTarget.value;
       // The sheet's slot is every piece's slot, until one is set on its own.
@@ -469,8 +509,74 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#reprocess();
   }
 
+  /* ---- cutting out with Gemini ------------------------------------------------------------------------------------- */
+
+  /**
+   * Ask Gemini to isolate the new piece in the picture, and use the outline of what it sends back in place of the
+   * comparison with the base. The picture is sent to Google: only at this button.
+   */
+  static async #onCutOut() {
+    if (this.cutting || this.busy || this.as !== 'added' || !this.original) return;
+    const what = (this.element.querySelector('[name="cutWhat"]')?.value ?? this.what ?? this.name ?? '').trim();
+    if (!what) return ui.notifications.warn(loc('Generate.NeedWhat'));
+    this.what = what;
+    const control = new AbortController();
+    const turn = this.#loads;
+    this.cutting = control;
+    await this.render();
+    try {
+      const { width, height } = this.original;
+      // The picture as it came, no larger than the outline needs.
+      const scale = Math.min(1, CUT_SIDE / Math.max(width, height));
+      const small = newCanvas(Math.round(width * scale), Math.round(height * scale));
+      const sctx = small.getContext('2d');
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(canvasOf(this.original), 0, 0, small.width, small.height);
+      const picture = await new Promise((resolve) => { small.toBlob(resolve, 'image/png'); });
+      if (!picture) throw new Error(loc('Error.Encode'));
+      // Only the outline is used: there is no call for the largest size.
+      const size = getSize() === '1K' ? '1K' : '2K';
+      const { images } = await askGemini({ prompt: fmt('Generate.CutPrompt', { what }), images: [picture], aspect: nearestAspect(width, height), size }, { signal: control.signal });
+      // Another picture was loaded meanwhile: this outline is not its.
+      if (this.cutting !== control || turn !== this.#loads) return;
+      const bitmap = await createImageBitmap(images.at(-1));
+      const full = newCanvas(width, height);
+      const fctx = full.getContext('2d', { willReadFrequently: true });
+      fctx.imageSmoothingQuality = 'high';
+      fctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close?.();
+      this.mask = { data: fctx.getImageData(0, 0, width, height).data };
+      this.#process();
+      if (!this.mask.kept) {
+        this.mask = null;
+        this.#process();
+        ui.notifications.warn(loc('Import.CutEmpty'));
+      }
+    } catch (err) {
+      if (!(err instanceof GeminiError)) console.error(`${MODULE_ID} |`, err);
+      if (!err.cancelled) ui.notifications.error(`${loc('Title')}: ${err.message}`, { permanent: err instanceof GeminiError });
+    } finally {
+      if (this.cutting === control) {
+        this.cutting = null;
+        if (this.rendered) this.render();
+      }
+    }
+  }
+
+  static #onCancelCut() {
+    this.cutting?.abort();
+  }
+
+  /** Back to comparing the picture with the base. */
+  static #onDropCut() {
+    if (!this.mask) return;
+    this.mask = null;
+    if (this.original) this.#process();
+    this.render();
+  }
+
   static async #onImport() {
-    if (this.busy || !this.working) return;
+    if (this.busy || this.cutting || !this.working) return;
     this.busy = true;
     await this.render();
     try {
