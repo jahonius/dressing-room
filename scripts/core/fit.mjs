@@ -259,3 +259,32 @@ export function coverPosition(focus, image, box) {
   };
   return { x: axis(focus.x, image.width, box.width), y: axis(focus.y, image.height, box.height) };
 }
+
+/**
+ * How much a placed piece's picture is enlarged in a look's pictures: output pixels for each pixel of its own. Above 1
+ * the picture is stretched past what it holds, and looks soft.
+ * @param {object} fit
+ * @param {{width: number, height: number}} layer  The piece's picture, in pixels.
+ * @param {{width: number, height: number, bounds?: object, token?: object}} base
+ * @param {{portrait: number, token: number}} sizes  The pictures' longest sides, in pixels.
+ * @returns {{portrait: number, token: number}|null}  Null when a size is unknown.
+ */
+export function enlargement(fit, layer, base, sizes) {
+  if (!layer?.width || !layer?.height || !base?.width || !base?.height) return null;
+  const f = cleanFit(fit);
+  // Pixels of the base canvas for each of the piece's own.
+  const onBase = Math.max((f.w * base.width) / layer.width, (f.h * base.height) / layer.height);
+  const figure = padFrame(cleanFrame(base.bounds) ?? { x: 0, y: 0, w: 1, h: 1 }, base, 0.02);
+  const token = cleanFrame(base.token) ?? defaultTokenFrame(base.bounds, base);
+  return {
+    portrait: onBase * framePlan(figure, base, sizes.portrait).scale,
+    token: onBase * framePlan(token, base, sizes.token).scale
+  };
+}
+
+/** The transform that undoes a 2D-canvas transform `[a, b, c, d, e, f]`; null when it cannot be undone. */
+export function invertMatrix([a, b, c, d, e, f]) {
+  const det = a * d - b * c;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+}

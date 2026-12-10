@@ -57,7 +57,9 @@
       <button type="button" data-action="flip"><i class="fa-solid fa-left-right"></i> {{localize "DRESSINGROOM.Fit.Flip"}}</button>
       <button type="button" data-action="reset"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Fit.Reset"}}</button>
       <button type="button" data-action="erase" data-tooltip="DRESSINGROOM.Erase.OpenHint"><i class="fa-solid fa-eraser"></i> {{localize "DRESSINGROOM.Erase.Open"}}</button>
+      <button type="button" data-action="finish" data-tooltip="DRESSINGROOM.Finish.OpenHint"><i class="fa-solid fa-sliders"></i> {{localize "DRESSINGROOM.Finish.Open"}}</button>
     </div>
+    <p class="dr-note dr-warn" data-soft-note hidden></p>
 
     {{#if others.length}}
     <label class="dr-row">
@@ -93,6 +95,35 @@
     <p class="dr-note">{{localize "DRESSINGROOM.Erase.Help"}}</p>
     </div>
 
+    <div class="dr-mode" data-mode="finish" hidden>
+    <p class="dr-note">{{localize "DRESSINGROOM.Finish.Every"}}</p>
+    <fieldset class="dr-fields">
+      <legend data-tooltip="DRESSINGROOM.Finish.ShadowHint">{{localize "DRESSINGROOM.Finish.Shadow"}}</legend>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Finish.Strength"}}</span><input type="range" data-finish="shadow" min="0" max="1" step="0.01"><output data-value="shadow"></output></label>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Finish.Spread"}}</span><input type="range" data-finish="spread" min="0" max="1" step="0.01"><output data-value="spread"></output></label>
+    </fieldset>
+    <fieldset class="dr-fields">
+      <legend>{{localize "DRESSINGROOM.Finish.Edge"}}</legend>
+      <label class="dr-slider" data-tooltip="DRESSINGROOM.Finish.RimHint"><span>{{localize "DRESSINGROOM.Finish.Rim"}}</span><input type="range" data-finish="rim" min="0" max="3" step="1"><output data-value="rim"></output></label>
+      <label class="dr-slider" data-tooltip="DRESSINGROOM.Finish.ShrinkHint"><span>{{localize "DRESSINGROOM.Finish.Shrink"}}</span><input type="range" data-finish="shrink" min="0" max="4" step="0.25"><output data-value="shrink"></output></label>
+      <label class="dr-slider" data-tooltip="DRESSINGROOM.Finish.SoftenHint"><span>{{localize "DRESSINGROOM.Finish.Soften"}}</span><input type="range" data-finish="soften" min="0" max="4" step="0.25"><output data-value="soften"></output></label>
+    </fieldset>
+    <fieldset class="dr-fields">
+      <legend>{{localize "DRESSINGROOM.Finish.Colour"}}</legend>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Finish.Brightness"}}</span><input type="range" data-finish="brightness" min="-100" max="100" step="1"><output data-value="brightness"></output></label>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Finish.Contrast"}}</span><input type="range" data-finish="contrast" min="-100" max="100" step="1"><output data-value="contrast"></output></label>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Finish.Saturation"}}</span><input type="range" data-finish="saturation" min="-100" max="100" step="1"><output data-value="saturation"></output></label>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Finish.Warmth"}}</span><input type="range" data-finish="warmth" min="-100" max="100" step="1"><output data-value="warmth"></output></label>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Finish.Hue"}}</span><input type="range" data-finish="hue" min="-180" max="180" step="1"><output data-value="hue"></output></label>
+      <div class="dr-buttons">
+        {{#if canMatch}}<button type="button" data-action="matchBase" data-tooltip="DRESSINGROOM.Finish.MatchHint"><i class="fa-solid fa-eye-dropper"></i> {{localize "DRESSINGROOM.Finish.Match"}}</button>{{/if}}
+        <button type="button" data-action="resetColours"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Finish.ResetColours"}}</button>
+      </div>
+      <p class="dr-note" data-match-note hidden></p>
+    </fieldset>
+    <p class="dr-note">{{localize "DRESSINGROOM.Finish.Help"}}</p>
+    </div>
+
     <fieldset class="dr-fields">
       <legend>{{localize "DRESSINGROOM.Fit.View"}}</legend>
       <label class="dr-slider"><span>{{localize "DRESSINGROOM.Fit.Opacity"}}</span><input type="range" name="opacity" min="0.15" max="1" step="0.05" value="{{opacity}}"></label>
@@ -117,6 +148,11 @@
     <button type="button" data-action="cancelErasing">{{localize "DRESSINGROOM.Erase.Cancel"}}</button>
     <button type="button" class="dr-primary" data-action="saveErasing"><i class="fa-solid fa-check"></i> {{localize "DRESSINGROOM.Erase.Save"}}</button>
     <span class="dr-status" data-saving hidden><i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Erase.Saving"}}</span>
+  </div>
+  <div class="dr-footer-set" data-mode="finish" hidden>
+    <button type="button" data-action="cancelFinish">{{localize "DRESSINGROOM.Finish.Cancel"}}</button>
+    <button type="button" class="dr-primary" data-action="saveFinish"><i class="fa-solid fa-check"></i> {{localize "DRESSINGROOM.Finish.Save"}}</button>
+    <span class="dr-status" data-finish-saving hidden><i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Finish.Saving"}}</span>
   </div>
 </footer>
 </section>

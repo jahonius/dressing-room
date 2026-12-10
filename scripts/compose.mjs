@@ -1,11 +1,24 @@
 /**
  * Drawing a look: its layers onto a canvas, and the two pictures made of it (the portrait and the token).
+ *
+ * A look is drawn larger than the picture it makes (up to `OVERSAMPLE` times, never past the layers' own size) and
+ * then shrunk to it by averaging (core/finish.mjs `shrinkPixels`): smooth at any ratio, in any browser. Pieces are drawn
+ * with their finish: their edge and colours worked (once per picture and size, and kept for the next drawing), and
+ * the shadow they cast on what is under them.
  */
 import { loc } from './constants.mjs';
+import { SHADOW_COLOUR, blurPlane, changesPicture, finishKey, finishPixels, shadowPlan, shrinkPixels } from './core/finish.mjs';
 import { alphaBounds } from './core/matte.mjs';
 import { fitBox, fitMatrix, framePlan, padFrame, pointInFrame, unionBox } from './core/fit.mjs';
 import { lookLayers, tokenFrameOf } from './core/library.mjs';
-import { loadImage, newCanvas } from './images.mjs';
+import { canvasOf, loadImage, newCanvas } from './images.mjs';
+
+/** How much larger than its picture a look is drawn, before it is shrunk to it. */
+const OVERSAMPLE = 3;
+/** The most pixels a look is drawn at before shrinking. */
+const MAX_WORK = 4096 * 4096;
+/** How many pixels of finished pieces are kept for the next drawing. */
+const KEEP_PIXELS = 40e6;
 
 /**
  * Load a look's images. A layer whose image can't be loaded is left out (and reported), so one missing file doesn't
@@ -24,25 +37,198 @@ export async function loadLayers(layers, { fresh = false } = {}) {
   return out;
 }
 
+/* ---- finished pieces --------------------------------------------------------------------------------------------- */
+
+/** Finished pictures of pieces, by picture, finish and scale, oldest first. */
+const finished = new Map();
+let finishedPixels = 0;
+
+function keep(key, canvas) {
+  finished.set(key, canvas);
+  finishedPixels += canvas.width * canvas.height;
+  for (const [k, c] of finished) {
+    if (finishedPixels <= KEEP_PIXELS || finished.size <= 1) break;
+    finished.delete(k);
+    finishedPixels -= c.width * c.height;
+  }
+}
+
+/** Forget every finished picture (a piece's picture file was replaced under the same name). */
+export function forgetFinished() {
+  finished.clear();
+  finishedPixels = 0;
+}
+
 /**
- * Draw layers onto a canvas context.
+ * A piece's picture with its edge and colours worked, at a scale (1: its own size): a canvas, kept for the next time
+ * it is asked for. The picture itself when its finish changes nothing of it and it need not be made smaller.
+ * @param {HTMLImageElement|HTMLCanvasElement} image
+ * @param {object|null} finish
+ * @param {number} [scale=1]  At most 1.
+ * @returns {{image: CanvasImageSource, width: number, height: number}}
+ */
+export function finishedPicture(image, finish, scale = 1) {
+  const width = image.naturalWidth ?? image.width;
+  const height = image.naturalHeight ?? image.height;
+  const s = Math.min(1, scale);
+  if (!changesPicture(finish) && s > 0.45) return { image, width, height };
+  const key = `${image.src ?? ''}|${width}x${height}|${finishKey(finish, { picture: true })}|${s.toFixed(3)}`;
+  let canvas = finished.get(key);
+  if (canvas) {
+    // The most recently used goes last.
+    finished.delete(key);
+    finished.set(key, canvas);
+  } else {
+    const full = newCanvas(width, height);
+    const ctx = full.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    let rgba = ctx.getImageData(0, 0, width, height).data;
+    let w = width;
+    let h = height;
+    if (s < 1) {
+      w = Math.max(1, Math.round(width * s));
+      h = Math.max(1, Math.round(height * s));
+      rgba = shrinkPixels(rgba, width, height, w, h);
+    }
+    finishPixels(rgba, w, h, finish, { scale: s });
+    canvas = canvasOf(rgba, w, h);
+    if (image.src) keep(key, canvas);
+  }
+  return { image: canvas, width: canvas.width, height: canvas.height };
+}
+
+/** The scale to work a picture at, in steps (a window resized a little uses the pictures it has). */
+function workingScale(scale) {
+  if (scale >= 1) return 1;
+  return Math.min(1, 2 ** (Math.ceil(Math.log2(scale) * 4) / 4));
+}
+
+/**
+ * The pictures to draw a look's layers with: each piece finished, at about the size it is drawn at.
+ * @param {object[]} layers
+ * @param {HTMLImageElement[]} images
+ * @param {{width: number, height: number}} base
+ * @param {number} scale  Picture pixels per base pixel.
+ * @returns {{image: CanvasImageSource, width: number, height: number}[]}
+ */
+export function layerSources(layers, images, base, scale) {
+  return layers.map((layer, i) => {
+    const img = images[i];
+    const size = { width: img.naturalWidth ?? img.width, height: img.naturalHeight ?? img.height };
+    if (layer.kind === 'base') return { image: img, ...size };
+    // Picture pixels for each of the piece's own.
+    const f = layer.fit;
+    const drawn = scale * Math.max((f.w * base.width) / size.width, (f.h * base.height) / size.height);
+    return finishedPicture(img, layer.finish, workingScale(drawn));
+  });
+}
+
+/* ---- drawing ----------------------------------------------------------------------------------------------------- */
+
+/**
+ * The shadow a piece casts, on what is drawn so far (and nowhere else). It darkens by multiplying, as shade does: a
+ * colour goes towards the shadow's, black line work stays black, and nothing becomes more or less transparent.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {boolean} [alone]  Leave only the shadow on the canvas, as a dark veil where it falls on what was drawn (for a
+ *   window to lay over the figure), clearing the rest.
+ */
+function castShadow(ctx, layer, source, base, view, scale, alone = false) {
+  const canvas = ctx.canvas;
+  const clearAll = () => {
+    if (!alone) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  };
+  const plan = shadowPlan(layer.finish, base.height * scale);
+  if (!plan) return clearAll();
+  // The piece's box on the canvas, with room for the shadow's spread.
+  const box = fitBox(layer.fit, base.width, base.height);
+  const pad = plan.sigma * 3;
+  const x0 = Math.max(0, Math.floor((box.x - view.x) * scale - pad));
+  const y0 = Math.max(0, Math.floor((box.y - view.y) * scale - pad));
+  const x1 = Math.min(canvas.width, Math.ceil((box.x + box.width - view.x) * scale + pad));
+  const y1 = Math.min(canvas.height, Math.ceil((box.y + box.height - view.y) * scale + pad));
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (w <= 0 || h <= 0) return clearAll();
+  // The piece's outline, spread.
+  const shade = newCanvas(w, h);
+  const sctx = shade.getContext('2d', { willReadFrequently: true });
+  sctx.imageSmoothingEnabled = true;
+  sctx.imageSmoothingQuality = 'high';
+  sctx.setTransform(scale, 0, 0, scale, -view.x * scale - x0, -view.y * scale - y0);
+  sctx.transform(...fitMatrix(layer.fit, source, base.width, base.height));
+  sctx.drawImage(source.image, 0, 0);
+  const outline = sctx.getImageData(0, 0, w, h).data;
+  const plane = new Float32Array(w * h);
+  for (let i = 0; i < plane.length; i++) plane[i] = outline[i * 4 + 3];
+  blurPlane(plane, w, h, plan.sigma);
+  // Where it falls: the outline's box, moved by the light.
+  const dx = Math.round(plan.dx);
+  const dy = Math.round(plan.dy);
+  const fx0 = Math.max(0, x0 + dx);
+  const fy0 = Math.max(0, y0 + dy);
+  const fx1 = Math.min(canvas.width, x1 + dx);
+  const fy1 = Math.min(canvas.height, y1 + dy);
+  if (fx1 <= fx0 || fy1 <= fy0) return clearAll();
+  const fw = fx1 - fx0;
+  const fh = fy1 - fy0;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const under = ctx.getImageData(fx0, fy0, fw, fh);
+  const px = under.data;
+  // How much of each channel goes at full strength: little, for the shadow's own colour.
+  const keep = SHADOW_COLOUR.map((c) => 1 - c / 255);
+  const veil = keep.reduce((a, b) => a + b, 0) / 3;
+  for (let y = 0; y < fh; y++) {
+    const row = (fy0 + y - dy - y0) * w - x0 - dx;
+    for (let x = 0; x < fw; x++) {
+      const p = (y * fw + x) * 4;
+      const k = (plane[row + fx0 + x] / 255) * plan.opacity;
+      if (alone) {
+        // A veil of black: laid over the figure it darkens it by about as much.
+        px[p] = 0;
+        px[p + 1] = 0;
+        px[p + 2] = 0;
+        px[p + 3] = k * veil * px[p + 3];
+      } else if (k > 0 && px[p + 3]) {
+        px[p] *= 1 - k * keep[0];
+        px[p + 1] *= 1 - k * keep[1];
+        px[p + 2] *= 1 - k * keep[2];
+      }
+    }
+  }
+  if (alone) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.putImageData(under, fx0, fy0);
+  ctx.restore();
+}
+
+/**
+ * Draw layers onto a canvas context, with the shadows the pieces cast.
  * @param {CanvasRenderingContext2D} ctx
  * @param {object[]} layers                 In drawing order (core/library.mjs `lookLayers`).
- * @param {HTMLImageElement[]} images       The layers' images, in the same order.
+ * @param {{image: CanvasImageSource, width: number, height: number}[]} sources  What to draw each with
+ *   (`layerSources`).
  * @param {{width: number, height: number}} base  The base canvas, in pixels.
- * @param {{x: number, y: number, width: number, height: number}} view  The part of the base canvas to show, in pixels.
+ * @param {{x: number, y: number}} view     The top-left corner of the part of the base canvas to show, in pixels.
  * @param {number} scale                    Picture pixels per canvas pixel.
+ * @param {{shadeOnly?: number}} [options]  `shadeOnly`: the index of a layer that only casts its shadow, and is not
+ *   drawn; the canvas is left holding that shadow alone, where it falls on what was drawn before it (for a window that
+ *   shows the piece being placed, and the figure, on their own).
  */
-export function drawLayers(ctx, layers, images, base, view, scale) {
+export function drawLayers(ctx, layers, sources, base, view, scale, { shadeOnly = -1 } = {}) {
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   layers.forEach((layer, i) => {
-    const img = images[i];
-    const size = { width: img.naturalWidth, height: img.naturalHeight };
+    const source = sources[i];
+    if (i === shadeOnly) return castShadow(ctx, layer, source, base, view, scale, true);
+    if (layer.kind === 'piece') castShadow(ctx, layer, source, base, view, scale);
     ctx.setTransform(scale, 0, 0, scale, -view.x * scale, -view.y * scale);
-    ctx.transform(...fitMatrix(layer.fit, size, base.width, base.height));
-    ctx.drawImage(img, 0, 0);
+    ctx.transform(...fitMatrix(layer.fit, source, base.width, base.height));
+    ctx.drawImage(source.image, 0, 0);
   });
   ctx.restore();
 }
@@ -56,7 +242,9 @@ export function figureFrame(layers, images, base) {
   const scale = Math.min(1, 640 / Math.max(reach.width, reach.height));
   const probe = newCanvas(reach.width * scale, reach.height * scale);
   const ctx = probe.getContext('2d', { willReadFrequently: true });
-  drawLayers(ctx, layers, images, base, reach, scale);
+  // The pictures as they are, without shadows: a shadow only darkens what is there.
+  const plain = images.map((img) => ({ image: img, width: img.naturalWidth, height: img.naturalHeight }));
+  drawLayers(ctx, layers.map((l) => ({ ...l, finish: null })), plain, base, reach, scale);
   const pixels = ctx.getImageData(0, 0, probe.width, probe.height);
   const box = alphaBounds(pixels.data, probe.width, probe.height, 12);
   if (!box) return { x: 0, y: 0, w: 1, h: 1 };
@@ -69,12 +257,20 @@ export function figureFrame(layers, images, base) {
   };
 }
 
-/** Draw one picture of a look: the part of the figure in `frame`, its longer side at most `maxSide` pixels. */
+/**
+ * Draw one picture of a look: the part of the figure in `frame`, its longer side at most `maxSide` pixels. Drawn
+ * larger, then shrunk.
+ * @returns {HTMLCanvasElement}
+ */
 export function renderFrame(layers, images, base, frame, maxSide) {
   const plan = framePlan(frame, base, maxSide);
-  const canvas = newCanvas(plan.outWidth, plan.outHeight);
-  drawLayers(canvas.getContext('2d'), layers, images, base, plan, plan.scale);
-  return canvas;
+  const work = Math.max(plan.scale, Math.min(1, plan.scale * OVERSAMPLE, Math.sqrt(MAX_WORK / Math.max(1, plan.width * plan.height))));
+  const canvas = newCanvas(plan.width * work, plan.height * work);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  drawLayers(ctx, layers, layerSources(layers, images, base, work), base, plan, work);
+  if (canvas.width <= plan.outWidth && canvas.height <= plan.outHeight) return canvas;
+  const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  return canvasOf(shrinkPixels(rgba, canvas.width, canvas.height, plan.outWidth, plan.outHeight), plan.outWidth, plan.outHeight);
 }
 
 /**
@@ -104,6 +300,25 @@ export async function renderLook(library, look, sizes, { fresh = false } = {}) {
   const face = frame ?? recorded.token;
   const focus = face ? pointInFrame({ x: face.x + face.w / 2, y: face.y + face.h / 2 }, figure) : { x: 0.5, y: 0.15 };
   return { portrait, token, focus, missing };
+}
+
+/**
+ * Draw a look over its base's whole canvas, for a window to show: as the portrait will look, at the size it is shown.
+ * @param {object} library
+ * @param {object} look
+ * @param {number} maxSide  The longer side, in pixels.
+ * @returns {Promise<HTMLCanvasElement|null>}  Null when the look's base is gone.
+ */
+export async function renderPreview(library, look, maxSide) {
+  const all = lookLayers(library, look);
+  if (!all) return null;
+  const { layers, images } = await loadLayers(all);
+  const baseIndex = layers.findIndex((l) => l.kind === 'base');
+  if (baseIndex < 0) return null;
+  const recorded = library.bases[look.base];
+  const base = recorded.width && recorded.height ? { width: recorded.width, height: recorded.height }
+    : { width: images[baseIndex].naturalWidth, height: images[baseIndex].naturalHeight };
+  return renderFrame(layers, images, base, { x: 0, y: 0, w: 1, h: 1 }, maxSide);
 }
 
 /**

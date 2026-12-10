@@ -180,3 +180,39 @@ test('a part sent behind the body is marked as such only when the piece has both
   lib.pieces.parted.behind = 'p-behind-3.webp';
   assert.notEqual(lookHash(lib, look), before);
 });
+
+test('a piece keeps its finish and the base it was drawn on; its layers carry the finish', () => {
+  const lib = cleanLibrary({
+    bases: { ana: { name: 'Ana', src: 'b/ana.webp', width: 900, height: 1600 } },
+    pieces: {
+      robe: { name: 'Robe', slot: 'clothing', src: 'p/robe.webp', behind: 'p/robe-back.webp', width: 900, height: 1600, drawnOn: 'ana', finish: { shadow: 0.4, hue: 12, bogus: 3 } },
+      cape: { name: 'Cape', slot: 'clothing', src: 'p/cape.webp', finish: { spread: 1 }, drawnOn: 7 }
+    }
+  });
+  assert.equal(lib.pieces.robe.drawnOn, 'ana');
+  assert.equal(lib.pieces.robe.finish.shadow, 0.4);
+  assert.equal(lib.pieces.robe.finish.hue, 12);
+  assert.equal('bogus' in lib.pieces.robe.finish, false);
+  assert.equal(lib.pieces.cape.finish, null, 'a finish that changes nothing is none');
+  assert.equal(lib.pieces.cape.drawnOn, null);
+  const layers = lookLayers(lib, { base: 'ana', wear: ['robe'] });
+  assert.equal(layers.find((l) => l.kind === 'base').finish, null);
+  assert.equal(layers.find((l) => l.kind === 'piece').finish.hue, 12);
+  assert.equal(layers.find((l) => l.kind === 'behind').finish.hue, 12);
+});
+
+test('lookHash follows a piece\'s finish', () => {
+  const make = (finish) => cleanLibrary({
+    bases: { ana: { name: 'Ana', src: 'b/ana.webp', width: 900, height: 1600 } },
+    pieces: { robe: { name: 'Robe', slot: 'clothing', src: 'p/robe.webp', width: 900, height: 1600, finish } }
+  });
+  const look = cleanLook({ base: 'ana', wear: ['robe'] });
+  const plain = lookHash(make(null), look);
+  assert.equal(lookHash(make({}), look), plain);
+  assert.equal(lookHash(make({ spread: 0.9 }), look), plain, 'a spread without a shadow draws nothing');
+  const shaded = lookHash(make({ shadow: 0.3 }), look);
+  assert.notEqual(shaded, plain);
+  assert.notEqual(lookHash(make({ shadow: 0.3, spread: 0.9 }), look), shaded);
+  assert.notEqual(lookHash(make({ brightness: 5 }), look), plain);
+  assert.notEqual(lookHash(make({ shrink: 1 }), look), plain);
+});

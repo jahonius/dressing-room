@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+- **Finish a piece** in the fitting window, so it sits in the picture instead of on it. Each change shows on the
+  figure as it is made. The finish is saved for the piece on every base, and its picture file is not changed.
+  - A **shadow** it casts on the figure and on what is worn under it, with the light from above: *Strength* and
+    *Spread*.
+  - Its **edge**: *Clean the rim* (the halo of a background it was cut from), *Pull in* and *Soften*.
+  - Its **colours**: brightness, contrast, saturation, warmth and hue.
+  - **Match the base**, for a piece an image generator drew: compares the figure in the generator's picture with the
+    real one, and corrects the piece's colours by the same amount.
+- **Smoother pictures.** A look is drawn at up to three times the size of its picture and then shrunk by averaging.
+  The browser's own shrinking could leave edges jagged or grainy, most of all in tokens. Every dressed character is
+  drawn again once, the next time a GM logs in.
+- The dressing room shows the look as its portrait will be drawn, finish and all.
+- The fitting window warns when a piece is drawn larger than its own picture in the portrait or the token, where it
+  will look soft.
+
 ## 0.4.0
 
 - **Have Gemini draw a new piece**, from the template window: with a Gemini API key, *Draw it* sends the base

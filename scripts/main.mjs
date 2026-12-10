@@ -10,6 +10,7 @@
  */
 import { FLAG, MODULE_ID, SETTING, loc } from './constants.mjs';
 import * as bundle from './core/bundle.mjs';
+import * as finish from './core/finish.mjs';
 import * as fit from './core/fit.mjs';
 import * as geminiCore from './core/gemini.mjs';
 import * as libraryCore from './core/library.mjs';
@@ -260,7 +261,7 @@ const api = {
   canDress,
 
   /** The image processing and data functions, for scripts. */
-  core: { bundle, fit, gemini: geminiCore, library: libraryCore, matte, paint, segment, template, zip },
+  core: { bundle, finish, fit, gemini: geminiCore, library: libraryCore, matte, paint, segment, template, zip },
   FLAG,
   MODULE_ID
 };

@@ -71,6 +71,19 @@ Open the library from the **Dressing Room** button at the top of the Actors side
    - `Ctrl+Z` undoes a step. *Save the picture* writes new files and redraws every character wearing the piece. The
      first picture is kept, so anything can be brought back later, and *Bring everything back* returns the piece to
      it.
+5. **Finish a piece**, so that it sits in the picture instead of on it. *Finish* in the fitting window shows each
+   change on the figure as it is made, and *Save the finish* redraws every character wearing the piece. The finish
+   holds on every base, and the piece's picture file is not changed.
+   - *Shadow*: a soft shadow the piece casts on the figure and on what is worn under it, with the light from above.
+     *Strength* sets how dark it is, *Spread* how far it reaches.
+   - *Edge*: *Clean the rim* gives the outermost pixels the colour just inside them, which takes away a light or
+     coloured halo left by the background a piece was cut from. *Pull in* takes pixels off all round; *Soften* fades
+     the edge out over a few pixels.
+   - *Colour*: brightness, contrast, saturation, warmth and hue. A piece an image generator drew can also be matched
+     to the base (see below).
+
+   The fitting window also warns when a piece is drawn larger than its own picture in the portrait or the token,
+   where it will look soft.
 
 ## Dressing a character
 
@@ -87,7 +100,8 @@ Open the dressing room from the character sheet's header menu, or by right-click
 Players can dress characters they own (a setting). Saving files needs the *Upload Files* permission, which players
 usually lack: a player's change is drawn by the active GM's client, or when a GM next logs in.
 
-When a piece is moved in the fitting window, or a setting changes the pictures, every character wearing it is redrawn.
+Pictures are drawn at up to three times their size and then shrunk by averaging, which keeps edges smooth at any
+size. When a piece is moved in the fitting window, or a setting changes the pictures, every character wearing it is redrawn.
 A look that was drawn before is reused, so switching between a character's outfits is quick. An image file replaced
 under its old name is the one change the library cannot see: after that, use **Redraw all characters** at the bottom of
 the library.
@@ -135,6 +149,8 @@ Either way the import window then finds what was added:
 3. The fitting window opens on the new piece. The generator's whole picture is kept as the piece's first picture, so
    the eraser there (*Tidy a piece's picture*, above) can rub out what is left of the figure, and *Bring back* any
    part of the piece that went with it.
+4. A generator often shifts the colours a little. *Match the base*, under *Finish* in the fitting window, compares the
+   figure in the generator's picture with the real one and corrects the piece's colours by the same amount.
 
 How clean the piece comes out depends on how closely the generator kept to the figure. If it moved or redrew it, ask
 again. A piece made this way is placed on the base it was drawn on; on another base it is placed by hand like any
@@ -173,8 +189,8 @@ dr.generator({ base: 'figure' });                  // the template window for a 
 ```
 
 `actor` can be an Actor, a Token, or an actor's id or name. `dr.getLibrary()` returns the bases, slots and pieces;
-`dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths, the eraser's brush,
-finding what a generator added, building a Gemini request, reading and writing a library file).
+`dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths, the eraser's brush, a
+piece's finish, finding what a generator added, building a Gemini request, reading and writing a library file).
 
 ## Where things are kept
 
@@ -195,6 +211,7 @@ node tools/headless.mjs tools/scenarios/edit.mjs     # then: the pin and the era
 node tools/headless.mjs tools/scenarios/transfer.mjs # then: exporting the library and importing it again
 node tools/headless.mjs tools/scenarios/generate.mjs # then: a template, and a piece from a made-up generator's picture
 node tools/headless.mjs tools/scenarios/direct.mjs   # then: drawing and cutting out with Gemini, played by the script
+node tools/headless.mjs tools/scenarios/finish.mjs   # then: finishing pieces, and how looks are drawn
 ```
 
 `tools/headless.mjs` starts a Foundry of its own on a spare port with a data folder of its own (its header lists the

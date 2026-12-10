@@ -9,18 +9,27 @@
  * behind the body, and can be brought back; with a brush, or a whole patch of one colour at a click (core/paint.mjs).
  * Saving writes new picture files; the first one is kept.
  *
+ * And it **finishes** a piece (core/finish.mjs): the shadow it casts, its edge and its colours, shown on the stage as
+ * they will be drawn. A piece an image generator drew can have its colours matched to the base's.
+ *
  * Given several pieces (fresh from a sheet), it steps through them one after another.
  */
 import { MODULE_ID, TEMPLATES, fmt, loc } from '../constants.mjs';
-import { cleanFit, fitLike, fitWithPointAt, layerPoint, pointOnLayer, proportionalHeight } from '../core/fit.mjs';
+import { FULL, cleanFit, enlargement, fitLike, fitMatrix, fitWithPointAt, invertMatrix, layerPoint, pointOnLayer, proportionalHeight } from '../core/fit.mjs';
+import { COLOURS, changesPicture, cleanFinish, figurePairs, finishKey, fullFinish, measureMatch } from '../core/finish.mjs';
 import { startingFit } from '../core/library.mjs';
 import {
   ACTIONS, bringAllBack, brushStroke, cropSnapshot, fillPatch, ghostInto, joinBoxes, putSnapshot, sameAsSnapshot, snapshot,
   startWork, workState
 } from '../core/paint.mjs';
-import { layerStyle } from '../compose.mjs';
+import { drawLayers, finishedPicture, layerSources, layerStyle } from '../compose.mjs';
 import { encode, loadImage, newCanvas, readPixels, upload } from '../images.mjs';
-import { getLibrary, storageRoot, updateLibrary } from '../store.mjs';
+import { getLibrary, outputSettings, storageRoot, updateLibrary } from '../store.mjs';
+
+/** A piece's finished picture is shown at no more than this many pixels. */
+const FINISHED_PIXELS = 6e6;
+/** A piece shown this much larger than its own picture is said to look soft. */
+const SOFT = 1.25;
 
 /** How many steps of the eraser can be undone. */
 const UNDO = 20;
@@ -71,6 +80,8 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.pinning = false;
     /** The eraser's work in hand (see `beginErasing`), or null. */
     this.paint = null;
+    /** The finish being worked on: `{finish, saving, measuring, note}`, or null. */
+    this.finishing = null;
   }
 
   /** The pins set in this session, by piece and base: `{u, v}`, a spot of the piece's picture (core/fit.mjs). */
@@ -110,7 +121,12 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       undoStroke: FitEditor.#onUndoStroke,
       restoreAll: FitEditor.#onRestoreAll,
       cancelErasing: FitEditor.#onCancelErasing,
-      saveErasing: FitEditor.#onSaveErasing
+      saveErasing: FitEditor.#onSaveErasing,
+      finish: FitEditor.#onFinish,
+      matchBase: FitEditor.#onMatchBase,
+      resetColours: FitEditor.#onResetColours,
+      cancelFinish: FitEditor.#onCancelFinish,
+      saveFinish: FitEditor.#onSaveFinish
     }
   };
 
@@ -162,6 +178,8 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       manyBases: Object.keys(library.bases).length > 1,
       others,
       placed: Boolean(piece.fits?.[base.id]),
+      // A piece an image generator drew shows the figure too, as it drew it: its colours can be measured.
+      canMatch: Boolean(piece.drawnOn && piece.original && library.bases[piece.drawnOn] && piece.fits?.[piece.drawnOn]),
       progress: this.queue.length > 1 ? fmt('Fit.Progress', { n: this.index + 1, of: this.queue.length }) : '',
       last: this.index >= this.queue.length - 1,
       lock: this.lock,
@@ -209,6 +227,13 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     // The eraser's picture outlives a redraw of the window.
     this.#attachCanvas();
 
+    // The finish: its sliders, the piece's finished picture in place of its own, and the shadow it casts.
+    for (const input of el.querySelectorAll('[data-finish]')) input.addEventListener('input', () => this.#onFinishInput(input));
+    stage.querySelector('[data-piece]').after(this.#finishedEl);
+    stage.querySelector('img.dr-base').after(this.#shadeEl);
+    this.#finishedKey = '';
+    this.#drawFinished();
+
     // Lay the stage out now if the base's size is on record, once the images' sizes are known, and again whenever
     // the window is resized.
     this.#observer?.disconnect();
@@ -250,6 +275,8 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   _onClose(options) {
     this.#observer?.disconnect();
     this.paint = null;
+    this.finishing = null;
+    clearTimeout(this.#finishTimer);
     this.pinning = false;
     if (FitEditor.#instance === this) FitEditor.#instance = null;
     super._onClose(options);
@@ -282,10 +309,14 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const node of el.querySelectorAll('[data-follow]')) node.style.cssText = style;
     // The piece: its picture, or the eraser's working copy of it.
     const piece = el.querySelector('[data-piece]');
+    // With a finish that changes the piece's picture, the finished one is shown instead (once it is drawn).
+    const finished = !paint && Boolean(this.#finishedKey);
     if (piece) {
       piece.style.opacity = String(this.opacity);
-      piece.hidden = Boolean(paint);
+      piece.hidden = Boolean(paint) || finished;
     }
+    this.#finishedEl.hidden = !finished;
+    this.#finishedEl.style.opacity = String(this.opacity);
     if (paint) paint.front.canvas.style.opacity = String(this.opacity);
     // The part the eraser sent behind the body is on its own working picture while the eraser is out.
     const behind = el.querySelector('[data-behind]');
@@ -300,8 +331,22 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     el.querySelector('[data-action="flip"]')?.classList.toggle('active', this.fit.flip);
 
-    // Placing or erasing: each has its own part of the panel and its own buttons at the foot.
-    for (const node of el.querySelectorAll('[data-mode]')) node.hidden = node.dataset.mode !== (paint ? 'erase' : 'place');
+    // Placing, erasing or finishing: each has its own part of the panel and its own buttons at the foot.
+    const mode = paint ? 'erase' : this.finishing ? 'finish' : 'place';
+    for (const node of el.querySelectorAll('[data-mode]')) node.hidden = node.dataset.mode !== mode;
+    // A shadow is drawn at the next frame; one that is no longer wanted goes at once.
+    if (paint || !this.#finish?.shadow) this.#shadeEl.hidden = true;
+    this.#shadeSoon();
+    this.#showFinishPanel();
+    // A piece stretched past what its picture holds looks soft.
+    const soft = el.querySelector('[data-soft-note]');
+    if (soft) {
+      const k = mode === 'place' ? enlargement(this.fit, this.#pieceSize, this.base, outputSettings()) : null;
+      const where = k ? (k.token >= k.portrait ? 'Token' : 'Portrait') : null;
+      const times = k ? Math.max(k.token, k.portrait) : 0;
+      soft.hidden = !(times > SOFT);
+      if (times > SOFT) soft.textContent = fmt(`Fit.Soft${where}`, { times: times.toFixed(1) });
+    }
     box?.classList.toggle('painting', Boolean(paint));
     box?.classList.toggle('patch', Boolean(paint?.patch));
     el.querySelector('[data-viewport]')?.classList.toggle('pinning', this.pinning && !paint);
@@ -939,6 +984,262 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.fit = null;
     this.framed = false;
     this.pinning = false;
+    this.finishing = null;
     return this.render();
+  }
+
+  /* ---- the finish ------------------------------------------------------------------------------------------------- */
+
+  /** The piece's finished picture, on the stage in place of its own. */
+  #finishedEl = Object.assign(document.createElement('canvas'), { className: 'dr-layer', hidden: true, width: 1, height: 1 });
+  /** The shadow the piece casts on the figure, over the base. */
+  #shadeEl = Object.assign(document.createElement('canvas'), { className: 'dr-layer dr-shade', hidden: true, width: 1, height: 1 });
+  /** What the finished picture shows ('' while the piece's own is shown). */
+  #finishedKey = '';
+  #finishTimer = null;
+  #shadeFrame = 0;
+
+  /** The finish shown: the one being worked on, else the piece's own. */
+  get #finish() {
+    return this.finishing ? cleanFinish(this.finishing.finish) : cleanFinish(this.piece?.finish);
+  }
+
+  /** Draw the piece's finished picture, when its finish changes the picture. */
+  #drawFinished() {
+    this.#finishedEl.dataset.follow = '';
+    this.#finishedEl.dataset.finished = '';
+    const img = this.element?.querySelector('[data-piece]');
+    if (!img) return;
+    const finish = this.#finish;
+    if (!changesPicture(finish)) {
+      if (this.#finishedKey) {
+        this.#finishedKey = '';
+        this.#refresh();
+      }
+      return;
+    }
+    if (!img.complete || !img.naturalWidth) {
+      img.addEventListener('load', () => this.#drawFinished(), { once: true });
+      return;
+    }
+    const scale = Math.min(1, Math.sqrt(FINISHED_PIXELS / (img.naturalWidth * img.naturalHeight)));
+    const key = `${img.src}|${finishKey(finish, { picture: true })}|${scale}`;
+    if (key === this.#finishedKey) return;
+    try {
+      const out = finishedPicture(img, finish, scale);
+      const canvas = this.#finishedEl;
+      canvas.width = out.width;
+      canvas.height = out.height;
+      canvas.getContext('2d').drawImage(out.image, 0, 0);
+      this.#finishedKey = key;
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+    }
+    this.#refresh();
+  }
+
+  /** The same, a moment after the last change: working an edge takes a while on a large picture. */
+  #drawFinishedSoon() {
+    clearTimeout(this.#finishTimer);
+    this.#finishTimer = setTimeout(() => this.#drawFinished(), 120);
+  }
+
+  #shadeSoon() {
+    if (this.#shadeFrame) return;
+    this.#shadeFrame = requestAnimationFrame(() => {
+      this.#shadeFrame = 0;
+      this.#shade();
+    });
+  }
+
+  /** Draw the shadow the piece casts, where it falls on the figure (and what is behind it). */
+  #shade() {
+    const canvas = this.#shadeEl;
+    const stage = this.element?.querySelector('[data-stage]');
+    const finish = this.#finish;
+    const on = Boolean(stage && this.fit && !this.paint && finish?.shadow);
+    canvas.hidden = !on;
+    if (!on) return;
+    const baseImg = stage.querySelector('img.dr-base');
+    const pieceImg = stage.querySelector('[data-piece]');
+    const behindImg = stage.querySelector('[data-behind]');
+    // Called again once the pictures are in.
+    if (![baseImg, pieceImg, behindImg].every((img) => !img || (img.complete && img.naturalWidth))) return;
+    const size = this.#canvasSize;
+    const side = Math.min(1024, Math.max(stage.clientWidth, stage.clientHeight) * (window.devicePixelRatio || 1));
+    const scale = side / Math.max(size.width, size.height);
+    if (!(scale > 0)) return;
+    canvas.width = Math.max(1, Math.round(size.width * scale));
+    canvas.height = Math.max(1, Math.round(size.height * scale));
+    const layers = [];
+    const images = [];
+    if (behindImg) {
+      layers.push({ kind: 'behind', fit: this.fit, finish });
+      images.push(behindImg);
+    }
+    layers.push({ kind: 'base', fit: FULL, finish: null });
+    images.push(baseImg);
+    layers.push({ kind: 'piece', fit: this.fit, finish });
+    images.push(pieceImg);
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawLayers(ctx, layers, layerSources(layers, images, size, scale), size, { x: 0, y: 0 }, scale, { shadeOnly: layers.length - 1 });
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+      canvas.hidden = true;
+    }
+  }
+
+  /** The finish's sliders and what they say. */
+  #showFinishPanel() {
+    const el = this.element;
+    const finishing = this.finishing;
+    if (!el || !finishing) return;
+    const f = finishing.finish;
+    const say = {
+      shadow: `${Math.round(f.shadow * 100)}%`,
+      spread: `${Math.round(f.spread * 100)}%`,
+      shrink: `${f.shrink} px`,
+      soften: `${f.soften} px`,
+      rim: `${f.rim} px`,
+      hue: `${f.hue > 0 ? '+' : ''}${f.hue}°`
+    };
+    for (const k of COLOURS) say[k] ??= `${f[k] > 0 ? '+' : ''}${f[k]}`;
+    for (const input of el.querySelectorAll('[data-finish]')) {
+      if (document.activeElement !== input) input.value = String(f[input.dataset.finish]);
+    }
+    for (const out of el.querySelectorAll('[data-value]')) out.textContent = say[out.dataset.value] ?? '';
+    const note = el.querySelector('[data-match-note]');
+    if (note) {
+      note.textContent = finishing.measuring ? loc('Finish.Matching') : finishing.note || (f.match ? loc('Finish.MatchOn') : '');
+      note.hidden = !note.textContent;
+    }
+    const match = el.querySelector('[data-action="matchBase"]');
+    if (match) match.disabled = finishing.measuring || finishing.saving;
+    for (const name of ['cancelFinish', 'saveFinish']) {
+      const button = el.querySelector(`[data-action="${name}"]`);
+      if (button) button.disabled = finishing.saving;
+    }
+    el.querySelector('[data-finish-saving]')?.toggleAttribute('hidden', !finishing.saving);
+  }
+
+  #onFinishInput(input) {
+    const finishing = this.finishing;
+    const key = input.dataset.finish;
+    if (!finishing || !(key in finishing.finish)) return;
+    finishing.finish[key] = Number(input.value) || 0;
+    if (COLOURS.includes(key)) finishing.note = '';
+    this.#showFinishPanel();
+    // The shadow alone is quick to draw again; a change to the picture waits for the slider to rest.
+    if (key !== 'shadow' && key !== 'spread') this.#drawFinishedSoon();
+    this.#shadeSoon();
+  }
+
+  /** Begin finishing the piece: its finish, to change and see before saving. */
+  static #onFinish() {
+    if (this.paint || this.finishing) return;
+    this.finishing = { finish: fullFinish(this.piece.finish), saving: false, measuring: false, note: '' };
+    this.pinning = false;
+    this.#refresh();
+    this.#drawFinished();
+  }
+
+  /**
+   * Match the piece's colours to the base's: compare the figure as the image generator drew it (in the piece's first
+   * picture) with the base it was drawn on, and correct the piece by what that shows.
+   */
+  static async #onMatchBase() {
+    const finishing = this.finishing;
+    if (!finishing || finishing.measuring) return;
+    const library = getLibrary();
+    const piece = this.piece;
+    const base = library.bases[piece.drawnOn];
+    const fit = piece.fits?.[piece.drawnOn];
+    if (!base || !fit || !piece.original) return;
+    finishing.measuring = true;
+    finishing.note = '';
+    this.#showFinishPanel();
+    try {
+      const [first, now, figure] = await Promise.all([loadImage(piece.original), loadImage(piece.src), loadImage(base.src)]);
+      const width = first.naturalWidth;
+      const height = first.naturalHeight;
+      const read = (draw) => {
+        const ctx = newCanvas(width, height).getContext('2d', { willReadFrequently: true });
+        draw(ctx);
+        return ctx.getImageData(0, 0, width, height).data;
+      };
+      const bw = base.width || figure.naturalWidth;
+      const bh = base.height || figure.naturalHeight;
+      // The base, laid under the piece's picture where the piece sits on it.
+      const back = invertMatrix(fitMatrix(fit, { width, height }, bw, bh));
+      const ok = back && now.naturalWidth === width && now.naturalHeight === height;
+      const pairs = ok ? figurePairs(
+        read((ctx) => ctx.drawImage(first, 0, 0)),
+        read((ctx) => ctx.drawImage(now, 0, 0)),
+        read((ctx) => {
+          ctx.imageSmoothingQuality = 'high';
+          ctx.setTransform(...back);
+          ctx.drawImage(figure, 0, 0, bw, bh);
+        }),
+        width, height
+      ) : null;
+      const result = pairs ? measureMatch(pairs.source, pairs.target) : null;
+      if (this.finishing !== finishing) return;
+      if (!result) finishing.note = loc('Finish.MatchNone');
+      else {
+        finishing.finish.match = { gain: result.gain, bias: result.bias };
+        finishing.note = fmt('Finish.Matched', { before: result.before.toFixed(1), after: result.after.toFixed(1) });
+      }
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+      finishing.note = `${loc('Finish.MatchNone')} (${err.message})`;
+    } finally {
+      finishing.measuring = false;
+    }
+    if (this.finishing !== finishing) return;
+    this.#showFinishPanel();
+    this.#drawFinished();
+    this.#shadeSoon();
+  }
+
+  static #onResetColours() {
+    const finishing = this.finishing;
+    if (!finishing) return;
+    for (const k of COLOURS) finishing.finish[k] = 0;
+    finishing.finish.match = null;
+    finishing.note = '';
+    this.#showFinishPanel();
+    this.#drawFinished();
+  }
+
+  static #onCancelFinish() {
+    this.finishing = null;
+    this.#refresh();
+    this.#drawFinished();
+  }
+
+  /** Save the finish on the piece: every look that wears it is drawn again. */
+  static async #onSaveFinish() {
+    const finishing = this.finishing;
+    if (!finishing || finishing.saving) return;
+    const piece = this.piece;
+    const finish = cleanFinish(finishing.finish);
+    finishing.saving = true;
+    this.#showFinishPanel();
+    try {
+      await updateLibrary((library) => {
+        if (library.pieces[piece.id]) library.pieces[piece.id].finish = finish;
+      });
+      ui.notifications.info(fmt('Finish.Saved', { name: piece.name }));
+      if (this.finishing === finishing) this.finishing = null;
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+      ui.notifications.error(`${loc('Title')}: ${err.message}`);
+      finishing.saving = false;
+    }
+    if (!this.rendered) return;
+    this.#refresh();
+    this.#drawFinished();
   }
 }

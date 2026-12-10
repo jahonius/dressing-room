@@ -647,7 +647,8 @@ export class Importer extends HandlebarsApplicationMixin(ApplicationV2) {
     const fit = { x: (box.x + box.width / 2) / width, y: (box.y + box.height / 2) / height, w: box.width / width, h: box.height / height, rot: 0, flip: false };
     const baseId = this.template.baseId;
     await updateLibrary((lib) => {
-      lib.pieces[id] = { id, name, slot: this.slot, src, original: first, behind: null, sent: false, width: box.width, height: box.height, origin: null, fits: { [baseId]: fit } };
+      // The first picture shows the figure as the generator drew it: what its colours are measured by (the finish).
+      lib.pieces[id] = { id, name, slot: this.slot, src, original: first, behind: null, sent: false, width: box.width, height: box.height, origin: null, drawnOn: baseId, fits: { [baseId]: fit } };
     });
     ui.notifications.info(fmt('Import.DonePieces', { n: 1 }));
     return [id];

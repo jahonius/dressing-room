@@ -12,8 +12,7 @@
 {{else}}
   <div class="dr-room-main">
     <div class="dr-preview dr-checker">
-      <div class="dr-stage" style="--w: {{base.width}}; --h: {{base.height}};">
-        {{#each layers}}<img class="dr-layer" src="{{src}}" style="{{style}}" alt="" draggable="false">{{/each}}
+      <div class="dr-stage" data-stage style="--w: {{base.width}}; --h: {{base.height}};">
         {{#if tokenFrame}}
         <div class="dr-frame {{#if framing}}editing{{/if}}" data-frame style="{{frameStyle}}">
           {{#if framing}}<span class="dr-handle se" data-handle="se"></span>{{/if}}

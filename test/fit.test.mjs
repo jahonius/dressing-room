@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FULL, cleanFit, cleanFrame, coverPosition, defaultFit, defaultTokenFrame, fitBox, fitCorners, fitLike, fitMatrix, fitWithPointAt, framePlan, layerPoint, padFrame, pointInFrame, pointOnLayer, proportionalHeight, sameCanvas, unionBox } from '../scripts/core/fit.mjs';
+import { FULL, cleanFit, cleanFrame, coverPosition, defaultFit, defaultTokenFrame, enlargement, fitBox, fitCorners, fitLike, fitMatrix, fitWithPointAt, framePlan, invertMatrix, layerPoint, padFrame, pointInFrame, pointOnLayer, proportionalHeight, sameCanvas, unionBox } from '../scripts/core/fit.mjs';
 
 const base = { width: 900, height: 1600 };
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
@@ -139,4 +139,26 @@ test('fitWithPointAt holds a pinned point still through sizing, turning and mirr
   const middle = fitWithPointAt({ ...start, w: 0.9, rot: 77 }, { u: 0.5, v: 0.5 }, { x: start.x, y: start.y }, W, H);
   near(middle.x, start.x, 1e-12);
   near(middle.y, start.y, 1e-12);
+});
+
+test('invertMatrix undoes a placement', () => {
+  const m = fitMatrix({ x: 0.4, y: 0.6, w: 0.3, h: 0.5, rot: 25, flip: true }, { width: 300, height: 700 }, 900, 1600);
+  const inv = invertMatrix(m);
+  const apply = ([a, b, c, d, e, f], x, y) => [a * x + c * y + e, b * x + d * y + f];
+  const [x, y] = apply(m, 120, 333);
+  const [u, v] = apply(inv, x, y);
+  assert.ok(Math.abs(u - 120) < 1e-6 && Math.abs(v - 333) < 1e-6);
+  assert.equal(invertMatrix([0, 0, 0, 0, 1, 1]), null);
+});
+
+test('enlargement: how much a piece is stretched past its own picture in the portrait and the token', () => {
+  const base = { width: 1000, height: 2000, bounds: { x: 0, y: 0, w: 1, h: 1 }, token: { x: 0.3, y: 0, w: 0.4, h: 0.2 } };
+  // Drawn at the base's own scale: the portrait (2000 px tall, shown at 1000) halves it; the token (400 px, shown at 400) keeps it.
+  const own = enlargement({ x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, { width: 500, height: 1000 }, base, { portrait: 1000, token: 400 });
+  assert.ok(Math.abs(own.portrait - 1000 / (2000 * 1.04)) < 1e-6, JSON.stringify(own));
+  assert.ok(Math.abs(own.token - 1) < 1e-6);
+  // A small picture stretched over the same place: twice as soft.
+  const small = enlargement({ x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, { width: 250, height: 500 }, base, { portrait: 1000, token: 400 });
+  assert.ok(Math.abs(small.token - 2) < 1e-6);
+  assert.equal(enlargement({}, { width: 0, height: 10 }, base, { portrait: 1, token: 1 }), null);
 });

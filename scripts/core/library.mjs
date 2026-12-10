@@ -6,7 +6,7 @@
  *   version: 1,
  *   slots:  [{ id, name, z, multiple }],                 // z: drawing order; the base is 0, below 0 is behind it
  *   bases:  { [id]: { id, name, src, width, height, bounds, token } },
- *   pieces: { [id]: { id, name, slot, src, original, behind, sent, width, height, origin, fits: { [baseId]: fit } } }
+ *   pieces: { [id]: { id, name, slot, src, original, behind, sent, width, height, origin, drawnOn, finish, fits: { [baseId]: fit } } }
  * }
  * look = { base, wear: [pieceId…], tokenMode: 'frame'|'figure', tokenFrame: frame|null }
  * ```
@@ -15,11 +15,21 @@
  * back of a cloak, hair that falls behind the shoulders). Its `origin` names the sheet it was cut from: pieces of one
  * sheet are drawn at one scale, which gives the next of them a good starting fit. Its `original` is the picture it had
  * before parts of it were erased or sent behind the body by hand (null when nothing was): what can be brought back.
- * `sent` says its `behind` image is such a part of that first picture, not an image of its own.
+ * `sent` says its `behind` image is such a part of that first picture, not an image of its own. `drawnOn` names the
+ * base an image generator drew it on, when one did: its first picture then shows that base's figure too, as the
+ * generator drew it. `finish` is how its edge, colours and shadow are worked when it is drawn (core/finish.mjs; null:
+ * as it is), on every base.
  */
+import { cleanFinish, finishKey } from './finish.mjs';
 import { cleanFit, cleanFrame, defaultFit, defaultTokenFrame, fitLike, proportionalHeight, sameCanvas } from './fit.mjs';
 
 export const LIBRARY_VERSION = 1;
+
+/**
+ * How looks are drawn: part of every look's hash, so that pictures made the old way are made again. 2: drawn larger
+ * and shrunk smoothly, with pieces' finishes (0.5.0).
+ */
+const RENDERING = 2;
 
 /** How far below everything else a piece's `behind` image is drawn. */
 const BEHIND_Z = -1000;
@@ -86,6 +96,8 @@ export function cleanLibrary(raw) {
       width: size(p.width),
       height: size(p.height),
       origin: typeof p.origin === 'string' && p.origin ? p.origin : null,
+      drawnOn: typeof p.drawnOn === 'string' && p.drawnOn ? p.drawnOn : null,
+      finish: cleanFinish(p.finish),
       fits
     };
   }
@@ -174,17 +186,19 @@ export function startingFit(library, piece, base) {
  * @property {number} height
  * @property {number} z
  * @property {object} fit
+ * @property {object|null} finish  The piece's finish (core/finish.mjs); null for the base.
  */
 export function lookLayers(library, look) {
   const base = library.bases[look?.base];
   if (!base) return null;
-  const layers = [{ kind: 'base', id: base.id, src: base.src, width: base.width, height: base.height, z: 0, fit: cleanFit(null), order: -1 }];
+  const layers = [{ kind: 'base', id: base.id, src: base.src, width: base.width, height: base.height, z: 0, fit: cleanFit(null), finish: null, order: -1 }];
   tidyWear(library, look.wear).forEach((id, order) => {
     const piece = library.pieces[id];
     const slot = slotOf(library, id);
     const fit = fitOn(piece, base);
-    layers.push({ kind: 'piece', id, src: piece.src, width: piece.width, height: piece.height, z: slot.z, fit, order });
-    if (piece.behind) layers.push({ kind: 'behind', id, src: piece.behind, width: piece.width, height: piece.height, z: BEHIND_Z + slot.z, fit, order });
+    const finish = cleanFinish(piece.finish);
+    layers.push({ kind: 'piece', id, src: piece.src, width: piece.width, height: piece.height, z: slot.z, fit, finish, order });
+    if (piece.behind) layers.push({ kind: 'behind', id, src: piece.behind, width: piece.width, height: piece.height, z: BEHIND_Z + slot.z, fit, finish, order });
   });
   layers.sort((a, b) => a.z - b.z || a.order - b.order);
   return layers.map(({ order, ...layer }) => layer);
@@ -227,8 +241,11 @@ export function lookHash(library, look, output = {}) {
   const base = library.bases[look.base];
   return hashString(JSON.stringify({
     v: LIBRARY_VERSION,
+    r: RENDERING,
     size: [base.width, base.height],
-    layers: layers.map((l) => [l.src, l.z, round(l.fit.x), round(l.fit.y), round(l.fit.w), round(l.fit.h), round(l.fit.rot), l.fit.flip ? 1 : 0]),
+    layers: layers.map((l) => [l.src, l.z, round(l.fit.x), round(l.fit.y), round(l.fit.w), round(l.fit.h), round(l.fit.rot), l.fit.flip ? 1 : 0,
+      // The part of a piece behind the body casts no shadow: only its picture counts.
+      finishKey(l.finish, { picture: l.kind === 'behind' })]),
     token: frame ? [round(frame.x), round(frame.y), round(frame.w), round(frame.h)] : look.tokenMode,
     output
   }));

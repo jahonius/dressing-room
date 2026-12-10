@@ -258,7 +258,9 @@
   user-select: none;
 }
 
-.dressing-room .dr-layer.dr-base {
+.dressing-room .dr-layer.dr-base,
+.dressing-room .dr-layer.dr-look,
+.dressing-room .dr-layer.dr-shade {
   inset: 0;
   width: 100%;
   height: 100%;
@@ -793,4 +795,13 @@
 /* The library button in the Actors sidebar. */
 .directory-header .header-actions .dressing-room-library {
   flex: 0 0 auto;
+}
+
+/* The finish: the shadow drawn over the base, and the sliders lined up. */
+.dressing-room .dr-layer.dr-shade {
+  pointer-events: none;
+}
+
+.dressing-room [data-mode="finish"] .dr-slider > span {
+  min-width: 6.5em;
 }

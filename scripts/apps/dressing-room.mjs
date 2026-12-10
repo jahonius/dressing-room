@@ -6,8 +6,8 @@
  */
 import { FLAG, MODULE_ID, TEMPLATES, fmt, loc } from '../constants.mjs';
 import { cleanFrame } from '../core/fit.mjs';
-import { lookLayers, tidyWear, toggleWear, tokenFrameOf, wardrobe } from '../core/library.mjs';
-import { frameStyle, layerStyle } from '../compose.mjs';
+import { lookHash, tidyWear, toggleWear, tokenFrameOf, wardrobe } from '../core/library.mjs';
+import { frameStyle, renderPreview } from '../compose.mjs';
 import { applyLook, removeLook } from '../bake.mjs';
 import { canDress, deleteOutfit, getLibrary, getLook, getOutfits, saveOutfit, updateLibrary } from '../store.mjs';
 import { FitEditor } from './fit-editor.mjs';
@@ -117,7 +117,6 @@ export class DressingRoom extends HandlebarsApplicationMixin(ApplicationV2) {
       base,
       bases: Object.values(library.bases).map((b) => ({ id: b.id, name: b.name, selected: b.id === base.id })),
       manyBases: Object.keys(library.bases).length > 1,
-      layers: lookLayers(library, look).map((l) => ({ src: l.src, style: layerStyle(l.fit) })),
       slots: wardrobe(library, base.id).filter((row) => row.pieces.length).map(({ slot, pieces }) => ({
         ...slot,
         empty: !pieces.some((p) => worn.has(p.piece.id)),
@@ -152,11 +151,60 @@ export class DressingRoom extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     const frame = el.querySelector('[data-frame]');
     frame?.addEventListener('pointerdown', (event) => this.#dragFrame(event, frame));
+
+    // The look, drawn as its portrait will be. The same canvas goes back after each redraw of the window, showing the
+    // last look until the new one is drawn.
+    const stage = el.querySelector('[data-stage]');
+    if (stage) {
+      stage.prepend(this.#canvas);
+      this.#resize?.disconnect();
+      this.#resize = new ResizeObserver(() => this.#paintSoon());
+      this.#resize.observe(stage);
+      this.#paint();
+    }
   }
 
   _onClose(options) {
     DressingRoom.#open.delete(this.actor.uuid);
+    this.#resize?.disconnect();
+    clearTimeout(this.#soon);
     super._onClose(options);
+  }
+
+  /* ---- the picture ------------------------------------------------------------------------------------------------ */
+
+  #canvas = Object.assign(document.createElement('canvas'), { className: 'dr-layer dr-look', width: 1, height: 1 });
+  #resize = null;
+  #soon = null;
+  /** What the canvas shows: the look's hash and the size it was drawn at. */
+  #painted = '';
+  #painting = 0;
+
+  #paintSoon() {
+    clearTimeout(this.#soon);
+    this.#soon = setTimeout(() => this.#paint(), 150);
+  }
+
+  async #paint() {
+    const stage = this.element?.querySelector('[data-stage]');
+    const library = getLibrary();
+    const look = this.look;
+    if (!stage || !look) return;
+    const side = Math.round(Math.max(stage.clientWidth, stage.clientHeight) * (window.devicePixelRatio || 1));
+    if (!(side > 0)) return;
+    const key = `${lookHash(library, look, {})}|${side}`;
+    if (key === this.#painted) return;
+    const turn = ++this.#painting;
+    try {
+      const drawn = await renderPreview(library, { ...look, wear: [...look.wear] }, side);
+      if (turn !== this.#painting || !drawn) return;
+      this.#canvas.width = drawn.width;
+      this.#canvas.height = drawn.height;
+      this.#canvas.getContext('2d').drawImage(drawn, 0, 0);
+      this.#painted = key;
+    } catch (err) {
+      console.error(`${MODULE_ID} |`, err);
+    }
   }
 
   /* ---- the token's frame ------------------------------------------------------------------------------------------ */
