@@ -11,6 +11,7 @@ import { isFitted, slugify, uniqueId } from '../core/library.mjs';
 import { IMAGE_FILE, baseName, listFiles, loadImage, nameFromFile } from '../images.mjs';
 import { getLibrary, updateLibrary } from '../store.mjs';
 import { BundleError, exportLibrary, importBundle, previewImport, readBundle } from '../transfer.mjs';
+import { EdgeEditor } from './edge-editor.mjs';
 import { FitEditor } from './fit-editor.mjs';
 import { Generator } from './generator.mjs';
 import { Importer } from './importer.mjs';
@@ -55,6 +56,7 @@ export class Library extends HandlebarsApplicationMixin(ApplicationV2) {
       deletePiece: Library.#onDeletePiece,
       deleteBase: Library.#onDeleteBase,
       template: Library.#onTemplate,
+      cleanEdge: Library.#onCleanEdge,
       addSlot: Library.#onAddSlot,
       deleteSlot: Library.#onDeleteSlot,
       redrawAll: Library.#onRedrawAll,
@@ -349,6 +351,10 @@ export class Library extends HandlebarsApplicationMixin(ApplicationV2) {
   /** What to give an image generator to have it draw a new piece on this base. */
   static #onTemplate(event, target) {
     Generator.open({ base: target.closest('[data-base]').dataset.base });
+  }
+
+  static #onCleanEdge(event, target) {
+    EdgeEditor.open({ base: target.closest('[data-base]').dataset.base });
   }
 
   static #onFitAll() {

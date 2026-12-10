@@ -107,6 +107,7 @@
       <label class="dr-slider" data-tooltip="DRESSINGROOM.Finish.RimHint"><span>{{localize "DRESSINGROOM.Finish.Rim"}}</span><input type="range" data-finish="rim" min="0" max="3" step="1"><output data-value="rim"></output></label>
       <label class="dr-slider" data-tooltip="DRESSINGROOM.Finish.ShrinkHint"><span>{{localize "DRESSINGROOM.Finish.Shrink"}}</span><input type="range" data-finish="shrink" min="0" max="4" step="0.25"><output data-value="shrink"></output></label>
       <label class="dr-slider" data-tooltip="DRESSINGROOM.Finish.SoftenHint"><span>{{localize "DRESSINGROOM.Finish.Soften"}}</span><input type="range" data-finish="soften" min="0" max="4" step="0.25"><output data-value="soften"></output></label>
+      {{#if canSeparate}}<label class="dr-check" data-tooltip="DRESSINGROOM.Finish.SeparateHint"><input type="checkbox" data-finish="separate"> {{localize "DRESSINGROOM.Finish.Separate"}}</label>{{/if}}
     </fieldset>
     <fieldset class="dr-fields">
       <legend>{{localize "DRESSINGROOM.Finish.Colour"}}</legend>

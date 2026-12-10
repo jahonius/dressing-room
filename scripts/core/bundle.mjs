@@ -19,8 +19,9 @@ export const BUNDLE_VERSION = 1;
 export const MANIFEST = 'library.json';
 const FILES = 'files/';
 
-/** The picture fields of a piece. */
+/** The picture fields of a piece, and of a base. */
 const PIECE_PICTURES = ['src', 'original', 'behind'];
+const BASE_PICTURES = ['src', 'original'];
 
 /** A path's file name, split into a safe stem and a lower-case extension (without the dot; may be empty). */
 export function splitName(path) {
@@ -54,7 +55,7 @@ export function packLibrary(library, module = null) {
     names.set(src, name);
     return name;
   };
-  for (const base of Object.values(lib.bases)) base.src = nameFor(base.src);
+  for (const base of Object.values(lib.bases)) for (const field of BASE_PICTURES) base[field] = nameFor(base[field]);
   for (const piece of Object.values(lib.pieces)) for (const field of PIECE_PICTURES) piece[field] = nameFor(piece[field]);
   return {
     manifest: { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, module, library: lib },
@@ -114,7 +115,7 @@ export function mergeLibrary(current, incoming, { replace = false } = {}) {
     }
     library.bases[id] = { ...base };
     result[here ? 'replaced' : 'added'].bases++;
-    result.pending.push({ kind: 'base', id, field: 'src', name: base.src });
+    for (const field of BASE_PICTURES) if (base[field]) result.pending.push({ kind: 'base', id, field, name: base[field] });
   }
   for (const [id, piece] of Object.entries(from.pieces)) {
     const here = library.pieces[id];
@@ -150,8 +151,10 @@ export function settle(library, pending, paths) {
       delete (kind === 'base' ? library.bases : library.pieces)[id];
     } else {
       item[field] = null;
-      // Without the picture it came from, or the one it is, there is no part sent behind to speak of.
-      item.sent = false;
+      // Without the picture it came from, or the one it is, there is no part sent behind to speak of; nor, for a base,
+      // a cleaning to go back on.
+      if (kind === 'piece') item.sent = false;
+      else item.edge = null;
     }
   }
   return dropped;

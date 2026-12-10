@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0
+
+- **Clean a base's edge**: the broom on a base's card in the library. A figure cut out of a white background keeps a
+  thin light band round it, which shows as an outline on any backdrop but white; this takes it out of the picture.
+  The band fades by how much of the background's colour is in each pixel, so dark line work stays. It is shown as it
+  changes on a backdrop of your choice (blue makes a halo plainest), close up or whole, and can be compared with the
+  picture as it was. *Pull in* and *Soften* work on the outline too.
+- Saving gives the base a new picture and keeps the one it had: *Back to the original picture* undoes it, and
+  cleaning again starts from the original. Pieces stay where they were placed. Every character on the base is drawn
+  again, and an image generator's template shows the cleaned figure.
+- A library moved to another world takes a base's original picture with it.
+- **Hair over clothing**: *Take out the figure it was drawn on*, under *Finish* → *Edge*, for a piece an image
+  generator drew on a base. What the import window keeps of a generator's picture holds a little of the figure round
+  the piece and in the gaps between its strands (skin, and the generator's white past the figure), which shows as a
+  light rim when the piece is worn over clothing. This compares the piece with the base it was drawn on and takes the
+  figure out, keeping the piece's own soft edge in its own colour. Over the bare figure the piece looks as it did.
+
 ## 0.5.0
 
 - **Finish a piece** in the fitting window, so it sits in the picture instead of on it. Each change shows on the

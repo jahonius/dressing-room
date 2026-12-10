@@ -49,6 +49,16 @@ Open the library from the **Dressing Room** button at the top of the Actors side
    background (a scan on paper, a grey backdrop) the import window removes it: adjust *Tolerance* until the figure is
    clean, and use *Clear a leftover patch* on anything left behind. Pockets of background enclosed by the figure
    (between an arm and the hip) are cleared too.
+
+   A figure cut out of a white background often keeps a thin light band round it, which shows as an outline on any
+   backdrop but white. **Clean the edge** (the broom on the base's card) takes it out: it shows the figure on a blue
+   backdrop, where a halo is plain, and the band goes as *Width* is set. Each pixel near the edge is taken as the
+   figure's colour mixed with the background's, and the background's part is taken out, so dark line work stays and
+   the light band fades. Click the picture to look closer, and hold *Hold to see it as it was* to compare. *Pull in*
+   and *Soften* work on the outline after that. Saving gives the base a new picture and keeps the one it had:
+   *Back to the original picture* is always there, and cleaning again starts from the original. The picture keeps its
+   size, so pieces stay where they were placed; every character on the base is drawn again, and the template an
+   image generator is given shows the cleaned figure.
 2. **Add pieces**, per slot:
    - *Add file* / *Add folder*: layer files used where they are. A folder's images go to the slot you clicked; images
      in a sub-folder named after a slot (`hair/`, `clothing/`) go to that slot. A file ending in `-behind` becomes the
@@ -78,7 +88,8 @@ Open the library from the **Dressing Room** button at the top of the Actors side
      *Strength* sets how dark it is, *Spread* how far it reaches.
    - *Edge*: *Clean the rim* gives the outermost pixels the colour just inside them, which takes away a light or
      coloured halo left by the background a piece was cut from. *Pull in* takes pixels off all round; *Soften* fades
-     the edge out over a few pixels.
+     the edge out over a few pixels. A piece an image generator drew can also have the figure it was drawn on taken
+     out of it (see below).
    - *Colour*: brightness, contrast, saturation, warmth and hue. A piece an image generator drew can also be matched
      to the base (see below).
 
@@ -151,6 +162,11 @@ Either way the import window then finds what was added:
    part of the piece that went with it.
 4. A generator often shifts the colours a little. *Match the base*, under *Finish* in the fitting window, compares the
    figure in the generator's picture with the real one and corrects the piece's colours by the same amount.
+5. A piece kept this way holds a little of the figure round its edge and in the gaps between its strands: skin, and
+   the generator's white past the figure. Over the same figure it does not show; over clothing (hair over a robe, say)
+   it makes a light rim. *Take out the figure it was drawn on*, under *Finish* → *Edge*, compares the piece with the
+   base and takes the figure out, keeping the piece's own soft edge in its own colour. Like the rest of the finish it
+   leaves the piece's picture file as it is.
 
 How clean the piece comes out depends on how closely the generator kept to the figure. If it moved or redrew it, ask
 again. A piece made this way is placed on the base it was drawn on; on another base it is placed by hand like any
@@ -186,11 +202,12 @@ await dr.refresh(actor, { force: true });    // draw the pictures again
 const { blob, name } = await dr.exportLibrary();   // the library and its pictures, as a ZIP
 await dr.importLibrary(blob, { replace: true });   // such a file, into this world's library
 dr.generator({ base: 'figure' });                  // the template window for a base (by id)
+dr.edge({ base: 'figure' });                       // the window that cleans a base's edge
 ```
 
 `actor` can be an Actor, a Token, or an actor's id or name. `dr.getLibrary()` returns the bases, slots and pieces;
 `dr.core` exposes the image functions (splitting a sheet, removing a background, fit maths, the eraser's brush, a
-piece's finish, finding what a generator added, building a Gemini request, reading and writing a library file).
+piece's finish, cleaning a base's edge or taking a figure out of a piece drawn on it, finding what a generator added, building a Gemini request, reading and writing a library file).
 
 ## Where things are kept
 
@@ -212,6 +229,8 @@ node tools/headless.mjs tools/scenarios/transfer.mjs # then: exporting the libra
 node tools/headless.mjs tools/scenarios/generate.mjs # then: a template, and a piece from a made-up generator's picture
 node tools/headless.mjs tools/scenarios/direct.mjs   # then: drawing and cutting out with Gemini, played by the script
 node tools/headless.mjs tools/scenarios/finish.mjs   # then: finishing pieces, and how looks are drawn
+node tools/headless.mjs tools/scenarios/edge.mjs     # then: cleaning a base's edge
+node tools/headless.mjs tools/scenarios/separate.mjs # then: hair a generator drew, worn over a robe
 ```
 
 `tools/headless.mjs` starts a Foundry of its own on a spare port with a data folder of its own (its header lists the

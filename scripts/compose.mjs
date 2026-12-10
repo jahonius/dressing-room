@@ -4,14 +4,16 @@
  * A look is drawn larger than the picture it makes (up to `OVERSAMPLE` times, never past the layers' own size) and
  * then shrunk to it by averaging (core/finish.mjs `shrinkPixels`): smooth at any ratio, in any browser. Pieces are drawn
  * with their finish: their edge and colours worked (once per picture and size, and kept for the next drawing), and
- * the shadow they cast on what is under them.
+ * the shadow they cast on what is under them. A piece an image generator drew on a base can have what is left of that
+ * base's figure taken out of it (core/edge.mjs `separateFrom`), with the figure laid under its picture.
  */
 import { loc } from './constants.mjs';
-import { SHADOW_COLOUR, blurPlane, changesPicture, finishKey, finishPixels, shadowPlan, shrinkPixels } from './core/finish.mjs';
+import { separateFrom } from './core/edge.mjs';
+import { SHADOW_COLOUR, blurPlane, changesPicture, cleanFinish, finishKey, finishPixels, shadowPlan, shrinkPixels } from './core/finish.mjs';
 import { alphaBounds } from './core/matte.mjs';
-import { fitBox, fitMatrix, framePlan, padFrame, pointInFrame, unionBox } from './core/fit.mjs';
+import { fitBox, fitMatrix, framePlan, invertMatrix, padFrame, pointInFrame, unionBox } from './core/fit.mjs';
 import { lookLayers, tokenFrameOf } from './core/library.mjs';
-import { canvasOf, loadImage, newCanvas } from './images.mjs';
+import { canvasOf, loadImage, loadedImage, newCanvas } from './images.mjs';
 
 /** How much larger than its picture a look is drawn, before it is shrunk to it. */
 const OVERSAMPLE = 3;
@@ -26,6 +28,9 @@ const KEEP_PIXELS = 40e6;
  * @returns {Promise<{layers: object[], images: HTMLImageElement[], missing: string[]}>}
  */
 export async function loadLayers(layers, { fresh = false } = {}) {
+  // The figures pieces were drawn on, for those that take it out: drawn without it when it can't be loaded.
+  const unders = [...new Set(layers.filter((l) => l.under).map((l) => l.under.src))];
+  await Promise.allSettled(unders.map((src) => loadImage(src, { fresh })));
   const results = await Promise.allSettled(layers.map((l) => loadImage(l.src, { fresh })));
   const out = { layers: [], images: [], missing: [] };
   results.forEach((r, i) => {
@@ -60,19 +65,50 @@ export function forgetFinished() {
 }
 
 /**
+ * The figure a piece was drawn on, laid under the piece's picture at a size of it: RGBA, transparent where there was
+ * no figure.
+ * @param {{image: CanvasImageSource, fit: object, width: number, height: number}} under  The base's picture, and where
+ *   the piece sits on it (core/library.mjs `drawnUnder`).
+ * @param {number} pieceWidth   The piece's picture's own size.
+ * @param {number} pieceHeight
+ * @param {number} width        The size to lay it out at.
+ * @param {number} height
+ * @returns {Uint8ClampedArray|null}  Null when the piece's place cannot be undone (squashed flat).
+ */
+export function underPixels(under, pieceWidth, pieceHeight, width, height) {
+  const bw = under.width || under.image.naturalWidth || under.image.width;
+  const bh = under.height || under.image.naturalHeight || under.image.height;
+  const back = invertMatrix(fitMatrix(under.fit, { width: pieceWidth, height: pieceHeight }, bw, bh));
+  if (!back) return null;
+  const sx = width / pieceWidth;
+  const sy = height / pieceHeight;
+  const ctx = newCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.setTransform(back[0] * sx, back[1] * sy, back[2] * sx, back[3] * sy, back[4] * sx, back[5] * sy);
+  ctx.drawImage(under.image, 0, 0, bw, bh);
+  return ctx.getImageData(0, 0, width, height).data;
+}
+
+/**
  * A piece's picture with its edge and colours worked, at a scale (1: its own size): a canvas, kept for the next time
  * it is asked for. The picture itself when its finish changes nothing of it and it need not be made smaller.
  * @param {HTMLImageElement|HTMLCanvasElement} image
  * @param {object|null} finish
  * @param {number} [scale=1]  At most 1.
+ * @param {{image: CanvasImageSource|null, src: string, fit: object, width: number, height: number}|null} [under]  The
+ *   figure an image generator drew the piece on, for a finish that takes it out (left in when its image is missing).
  * @returns {{image: CanvasImageSource, width: number, height: number}}
  */
-export function finishedPicture(image, finish, scale = 1) {
+export function finishedPicture(image, finish, scale = 1, under = null) {
   const width = image.naturalWidth ?? image.width;
   const height = image.naturalHeight ?? image.height;
   const s = Math.min(1, scale);
   if (!changesPicture(finish) && s > 0.45) return { image, width, height };
-  const key = `${image.src ?? ''}|${width}x${height}|${finishKey(finish, { picture: true })}|${s.toFixed(3)}`;
+  const f = cleanFinish(finish);
+  const parted = f?.separate && under?.image ? under : null;
+  const fit = parted ? parted.fit : null;
+  const key = `${image.src ?? ''}|${width}x${height}|${finishKey(finish, { picture: true })}|${s.toFixed(3)}`
+    + (parted ? `|${parted.src}|${[fit.x, fit.y, fit.w, fit.h, fit.rot, fit.flip ? 1 : 0].join(',')}` : '');
   let canvas = finished.get(key);
   if (canvas) {
     // The most recently used goes last.
@@ -90,6 +126,9 @@ export function finishedPicture(image, finish, scale = 1) {
       h = Math.max(1, Math.round(height * s));
       rgba = shrinkPixels(rgba, width, height, w, h);
     }
+    // What is left of the figure goes first, compared with it in the generator's own colours.
+    const back = parted ? underPixels(parted, width, height, w, h) : null;
+    if (back) separateFrom(rgba, back, w, h, { match: f.match, reach: 6 * s });
     finishPixels(rgba, w, h, finish, { scale: s });
     canvas = canvasOf(rgba, w, h);
     if (image.src) keep(key, canvas);
@@ -119,7 +158,8 @@ export function layerSources(layers, images, base, scale) {
     // Picture pixels for each of the piece's own.
     const f = layer.fit;
     const drawn = scale * Math.max((f.w * base.width) / size.width, (f.h * base.height) / size.height);
-    return finishedPicture(img, layer.finish, workingScale(drawn));
+    const under = layer.under ? { ...layer.under, image: loadedImage(layer.under.src) } : null;
+    return finishedPicture(img, layer.finish, workingScale(drawn), under);
   });
 }
 

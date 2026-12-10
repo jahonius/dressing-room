@@ -805,3 +805,47 @@
 .dressing-room [data-mode="finish"] .dr-slider > span {
   min-width: 6.5em;
 }
+
+/* ---- the edge window ---------------------------------------------------------------------------------------------- */
+
+.dressing-room.dr-edge .dr-viewport {
+  cursor: zoom-in;
+}
+
+.dressing-room.dr-edge .dr-viewport.zoomed {
+  cursor: zoom-out;
+}
+
+.dressing-room.dr-edge .dr-viewport.dragging {
+  cursor: grabbing;
+}
+
+.dressing-room .dr-edge-stage {
+  box-shadow: 0 0 0 1px var(--dr-line);
+}
+
+.dressing-room .dr-edge-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Close up, each pixel of the picture shows as a square: an edge is judged pixel by pixel. */
+.dressing-room .dr-edge-picture.dr-pixelated {
+  image-rendering: pixelated;
+}
+
+.dressing-room.dr-edge .dr-slider > span {
+  min-width: 6.5em;
+}
+
+.dressing-room.dr-edge [data-compare].active {
+  color: var(--dr-accent);
+  border-color: var(--dr-accent);
+}
+
+.dressing-room.dr-edge input[type="color"] {
+  flex: 0 0 4em;
+  height: 1.8em;
+  padding: 0 2px;
+}

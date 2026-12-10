@@ -5,13 +5,14 @@
  * library = {
  *   version: 1,
  *   slots:  [{ id, name, z, multiple }],                 // z: drawing order; the base is 0, below 0 is behind it
- *   bases:  { [id]: { id, name, src, width, height, bounds, token } },
+ *   bases:  { [id]: { id, name, src, original, edge, width, height, bounds, token } },
  *   pieces: { [id]: { id, name, slot, src, original, behind, sent, width, height, origin, drawnOn, finish, fits: { [baseId]: fit } } }
  * }
  * look = { base, wear: [pieceId…], tokenMode: 'frame'|'figure', tokenFrame: frame|null }
  * ```
  * `bounds` is the figure's box on the base canvas and `token` the base's usual token frame, both as fractions of the
- * canvas (see fit.mjs). A piece's `behind` is an optional second image drawn under the base with the same fit (the
+ * canvas (see fit.mjs). A base's `original` is the picture it had before its edge was cleaned (null when it wasn't),
+ * and `edge` how it was (core/edge.mjs). A piece's `behind` is an optional second image drawn under the base with the same fit (the
  * back of a cloak, hair that falls behind the shoulders). Its `origin` names the sheet it was cut from: pieces of one
  * sheet are drawn at one scale, which gives the next of them a good starting fit. Its `original` is the picture it had
  * before parts of it were erased or sent behind the body by hand (null when nothing was): what can be brought back.
@@ -20,6 +21,7 @@
  * generator drew it. `finish` is how its edge, colours and shadow are worked when it is drawn (core/finish.mjs; null:
  * as it is), on every base.
  */
+import { cleanEdge } from './edge.mjs';
 import { cleanFinish, finishKey } from './finish.mjs';
 import { cleanFit, cleanFrame, defaultFit, defaultTokenFrame, fitLike, proportionalHeight, sameCanvas } from './fit.mjs';
 
@@ -75,7 +77,19 @@ export function cleanLibrary(raw) {
   if (!lib.slots.length) lib.slots = DEFAULT_SLOTS.map((s) => ({ ...s }));
   for (const [id, b] of Object.entries(raw?.bases ?? {})) {
     if (!b || typeof b.src !== 'string' || !b.src) continue;
-    const base = { id, name: String(b.name ?? id), src: b.src, width: size(b.width), height: size(b.height), bounds: cleanFrame(b.bounds), token: null };
+    const original = typeof b.original === 'string' && b.original && b.original !== b.src ? b.original : null;
+    const base = {
+      id,
+      name: String(b.name ?? id),
+      src: b.src,
+      original,
+      // How the edge of its picture was cleaned (core/edge.mjs): only while the picture it was cleaned from is kept.
+      edge: original ? cleanEdge(b.edge) : null,
+      width: size(b.width),
+      height: size(b.height),
+      bounds: cleanFrame(b.bounds),
+      token: null
+    };
     base.token = cleanFrame(b.token) ?? (base.width && base.height ? defaultTokenFrame(base.bounds, base) : null);
     lib.bases[id] = base;
   }
@@ -187,6 +201,9 @@ export function startingFit(library, piece, base) {
  * @property {number} z
  * @property {object} fit
  * @property {object|null} finish  The piece's finish (core/finish.mjs); null for the base.
+ * @property {{src: string, fit: object, width: number, height: number}} [under]  For a piece whose finish takes out
+ *   the figure an image generator drew it on: that base's picture as the generator had it, and where the piece sits on
+ *   it.
  */
 export function lookLayers(library, look) {
   const base = library.bases[look?.base];
@@ -197,11 +214,25 @@ export function lookLayers(library, look) {
     const slot = slotOf(library, id);
     const fit = fitOn(piece, base);
     const finish = cleanFinish(piece.finish);
-    layers.push({ kind: 'piece', id, src: piece.src, width: piece.width, height: piece.height, z: slot.z, fit, finish, order });
-    if (piece.behind) layers.push({ kind: 'behind', id, src: piece.behind, width: piece.width, height: piece.height, z: BEHIND_Z + slot.z, fit, finish, order });
+    const under = finish?.separate ? drawnUnder(library, piece) : null;
+    const extra = under ? { under } : {};
+    layers.push({ kind: 'piece', id, src: piece.src, width: piece.width, height: piece.height, z: slot.z, fit, finish, order, ...extra });
+    if (piece.behind) layers.push({ kind: 'behind', id, src: piece.behind, width: piece.width, height: piece.height, z: BEHIND_Z + slot.z, fit, finish, order, ...extra });
   });
   layers.sort((a, b) => a.z - b.z || a.order - b.order);
   return layers.map(({ order, ...layer }) => layer);
+}
+
+/**
+ * The figure an image generator drew a piece on, laid under it: the base's picture as it was before its edge was
+ * cleaned (what the generator was given), and the piece's place on it. Null for a piece no generator drew, or one whose
+ * base is gone.
+ */
+export function drawnUnder(library, piece) {
+  const base = library.bases[piece?.drawnOn];
+  const fit = piece?.fits?.[piece.drawnOn];
+  if (!base || !fit) return null;
+  return { src: base.original ?? base.src, fit: cleanFit(fit), width: base.width, height: base.height };
 }
 
 /** The frame a look's token shows: the look's own, else the base's. Null when the token shows the whole figure. */
@@ -245,7 +276,8 @@ export function lookHash(library, look, output = {}) {
     size: [base.width, base.height],
     layers: layers.map((l) => [l.src, l.z, round(l.fit.x), round(l.fit.y), round(l.fit.w), round(l.fit.h), round(l.fit.rot), l.fit.flip ? 1 : 0,
       // The part of a piece behind the body casts no shadow: only its picture counts.
-      finishKey(l.finish, { picture: l.kind === 'behind' })]),
+      finishKey(l.finish, { picture: l.kind === 'behind' }),
+      ...(l.under ? [l.under.src, round(l.under.fit.x), round(l.under.fit.y), round(l.under.fit.w), round(l.under.fit.h), round(l.under.fit.rot), l.under.fit.flip ? 1 : 0] : [])]),
     token: frame ? [round(frame.x), round(frame.y), round(frame.w), round(frame.h)] : look.tokenMode,
     output
   }));

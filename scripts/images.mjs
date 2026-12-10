@@ -6,6 +6,8 @@ import { loc } from './constants.mjs';
 const FilePicker = () => foundry.applications.apps.FilePicker.implementation;
 
 const loading = new Map();
+/** The images that have loaded, by path: for drawing code that cannot wait. */
+const loaded = new Map();
 
 /** Wait for an image element to decode a URL. */
 function decode(url, src) {
@@ -40,13 +42,19 @@ export function loadImage(src, { fresh = false } = {}) {
     }
   })();
   loading.set(src, promise);
-  promise.catch(() => { if (loading.get(src) === promise) loading.delete(src); });
+  promise.then((img) => { if (loading.get(src) === promise) loaded.set(src, img); }, () => { if (loading.get(src) === promise) loading.delete(src); });
   return promise;
+}
+
+/** An image `loadImage` has finished loading, or null. */
+export function loadedImage(src) {
+  return loaded.get(src) ?? null;
 }
 
 /** Forget a loaded image (its file was replaced). */
 export function forgetImage(src) {
   loading.delete(src);
+  loaded.delete(src);
 }
 
 export function newCanvas(width, height) {

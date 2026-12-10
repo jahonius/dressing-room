@@ -13,8 +13,9 @@
           <div class="dr-thumb dr-checker"><img src="{{src}}" alt="" loading="lazy"></div>
           <input type="text" data-edit="name" value="{{name}}" aria-label="{{localize "DRESSINGROOM.Name"}}">
           <div class="dr-card-foot">
-            <span class="dr-note">{{width}}×{{height}}</span>
+            <span class="dr-note">{{width}}×{{height}}{{#if original}} · <span data-tooltip="DRESSINGROOM.Edge.CleanedHint">{{localize "DRESSINGROOM.Edge.CleanedShort"}}</span>{{/if}}</span>
             <span class="dr-card-buttons">
+            <button type="button" class="dr-icon" data-action="cleanEdge" data-tooltip="DRESSINGROOM.Edge.Open" aria-label="{{localize "DRESSINGROOM.Edge.Open"}}"><i class="fa-solid fa-broom"></i></button>
             <button type="button" class="dr-icon" data-action="template" data-tooltip="DRESSINGROOM.Generate.Open" aria-label="{{localize "DRESSINGROOM.Generate.Open"}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
             <button type="button" class="dr-icon" data-action="deleteBase" data-tooltip="DRESSINGROOM.Library.DeleteBase" aria-label="{{localize "DRESSINGROOM.Library.DeleteBase"}}"><i class="fa-solid fa-trash"></i></button>
             </span>

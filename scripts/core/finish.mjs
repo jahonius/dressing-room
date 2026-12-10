@@ -12,6 +12,9 @@
  *   rim: 0–3           pixels of its edge given the colour just inside them: the halo of a background it was cut from
  *   brightness, contrast, saturation, warmth: -100–100     hue: -180–180 (degrees)
  *   match: null | {gain: [r, g, b], bias: [r, g, b]}       a measured correction (`measureMatch`), applied first
+ *   separate: true     for a piece an image generator drew on a base: take out what is left in its picture of the
+ *                      figure it was drawn on (core/edge.mjs `separateFrom`; done when the piece is drawn, with that
+ *                      base laid under it)
  * }
  * ```
  * Edge sizes are in pixels of the piece's own picture, where a halo is; the shadow's reach is a share of the base's
@@ -39,7 +42,8 @@ export function cleanFinish(raw) {
     saturation: stepped(raw.saturation, -100, 100, 1),
     warmth: stepped(raw.warmth, -100, 100, 1),
     hue: stepped(raw.hue, -180, 180, 1),
-    match: cleanMatch(raw.match)
+    match: cleanMatch(raw.match),
+    separate: Boolean(raw.separate)
   };
   return finishKey(finish) ? finish : null;
 }
@@ -56,14 +60,15 @@ function cleanMatch(raw) {
 /** The finish with every setting filled in: for a window's sliders. */
 export function fullFinish(raw) {
   return cleanFinish(raw) ?? {
-    shadow: 0, spread: 0.5, shrink: 0, soften: 0, rim: 0, brightness: 0, contrast: 0, saturation: 0, warmth: 0, hue: 0, match: null
+    shadow: 0, spread: 0.5, shrink: 0, soften: 0, rim: 0, brightness: 0, contrast: 0, saturation: 0, warmth: 0, hue: 0, match: null,
+    separate: false
   };
 }
 
 /** Whether a finish changes the piece's own picture (its edge or colours), as against only casting a shadow. */
 export function changesPicture(finish) {
   const f = cleanFinish(finish);
-  return Boolean(f && (f.shrink || f.soften || f.rim || f.match || COLOURS.some((k) => f[k])));
+  return Boolean(f && (f.shrink || f.soften || f.rim || f.match || f.separate || COLOURS.some((k) => f[k])));
 }
 
 /**
@@ -76,6 +81,7 @@ export function finishKey(finish, { picture = false } = {}) {
   if (!picture && finish.shadow > 0) parts.push(`s${finish.shadow},${finish.spread}`);
   for (const k of ['shrink', 'soften', 'rim', ...COLOURS]) if (finish[k]) parts.push(`${k[0]}${k[1]}${finish[k]}`);
   if (finish.match) parts.push(`m${finish.match.gain},${finish.match.bias}`);
+  if (finish.separate) parts.push('sep');
   return parts.join(';');
 }
 

@@ -10,6 +10,7 @@
  */
 import { FLAG, MODULE_ID, SETTING, loc } from './constants.mjs';
 import * as bundle from './core/bundle.mjs';
+import * as edge from './core/edge.mjs';
 import * as finish from './core/finish.mjs';
 import * as fit from './core/fit.mjs';
 import * as geminiCore from './core/gemini.mjs';
@@ -24,6 +25,7 @@ import { canDress, getLibrary, getLook, getOutfits, libraryChanged, updateLibrar
 import { focusSheetPortrait } from './sheet-focus.mjs';
 import { exportLibrary, importBundle, readBundle } from './transfer.mjs';
 import { DressingRoom } from './apps/dressing-room.mjs';
+import { EdgeEditor } from './apps/edge-editor.mjs';
 import { FitEditor } from './apps/fit-editor.mjs';
 import { Generator } from './apps/generator.mjs';
 import { Importer } from './apps/importer.mjs';
@@ -195,6 +197,8 @@ const api = {
   generator: (options) => Generator.open(options),
   /** Open the fitting window (GM): `{ pieces: [ids], base, erase }`; `erase: true` opens it with the eraser out. */
   fit: (options) => FitEditor.open(options),
+  /** Open the edge window (GM), which cleans the halo from round a base figure: `{ base }`. */
+  edge: (options) => EdgeEditor.open(options),
 
   /** The library: `{ slots, bases, pieces }`. */
   getLibrary,
@@ -261,7 +265,7 @@ const api = {
   canDress,
 
   /** The image processing and data functions, for scripts. */
-  core: { bundle, finish, fit, gemini: geminiCore, library: libraryCore, matte, paint, segment, template, zip },
+  core: { bundle, edge, finish, fit, gemini: geminiCore, library: libraryCore, matte, paint, segment, template, zip },
   FLAG,
   MODULE_ID
 };

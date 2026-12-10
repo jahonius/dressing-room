@@ -175,3 +175,26 @@ test('file names are made safe, and marked with their contents', () => {
     for (const p of mergeLibrary(cleanLibrary(null), lib).pending) assert.ok(entries.some((e) => e.name === p.name), p.name);
   })();
 });
+
+test('a base\'s original picture travels with it, and its cleaning is dropped if that picture does not', () => {
+  const lib = library();
+  Object.assign(lib.bases.figure, { src: 'worlds/a/dressing-room/bases/figure-edge-x1.webp', original: 'worlds/a/dressing-room/bases/figure.webp', edge: { halo: 8, colour: [255, 255, 255], shrink: 0, soften: 0 } });
+  const { manifest, files } = packLibrary(lib);
+  assert.equal(manifest.library.bases.figure.original, 'files/figure.webp');
+  assert.equal(manifest.library.bases.figure.src, 'files/figure-edge-x1.webp');
+  const incoming = readManifest(JSON.stringify(manifest));
+  const merged = mergeLibrary(cleanLibrary({}), incoming);
+  assert.ok(merged.pending.some((p) => p.kind === 'base' && p.field === 'original'));
+  const all = new Map(files.map((f) => [f.name, `worlds/b/${f.name.slice(6)}`]));
+  const whole = structuredClone(merged.library);
+  settle(whole, merged.pending, all);
+  assert.equal(whole.bases.figure.original, 'worlds/b/figure.webp');
+  assert.equal(whole.bases.figure.edge.halo, 8);
+  // Without the original picture there is nothing to go back to.
+  const some = new Map([...all].filter(([name]) => name !== 'files/figure.webp'));
+  const part = structuredClone(merged.library);
+  settle(part, merged.pending, some);
+  assert.equal(part.bases.figure.src, 'worlds/b/figure-edge-x1.webp');
+  assert.equal(part.bases.figure.original, null);
+  assert.equal(part.bases.figure.edge, null);
+});

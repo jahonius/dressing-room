@@ -36,7 +36,7 @@ test('cleanFinish keeps what changes the picture, within bounds, and is null for
   assert.equal(f.hue, 180);
   assert.equal(f.brightness, -30);
   assert.deepEqual(f.match, { gain: [1.1, 2, 1], bias: [0, -80, 3] });
-  assert.deepEqual(fullFinish(null), { shadow: 0, spread: 0.5, shrink: 0, soften: 0, rim: 0, brightness: 0, contrast: 0, saturation: 0, warmth: 0, hue: 0, match: null });
+  assert.deepEqual(fullFinish(null), { shadow: 0, spread: 0.5, shrink: 0, soften: 0, rim: 0, brightness: 0, contrast: 0, saturation: 0, warmth: 0, hue: 0, match: null, separate: false });
 });
 
 test('finishKey and changesPicture tell the shadow from the picture', () => {
@@ -48,6 +48,12 @@ test('finishKey and changesPicture tell the shadow from the picture', () => {
   assert.notEqual(finishKey(both), finishKey(cleanFinish({ shadow: 0.4, hue: 21 })));
   assert.equal(changesPicture(both), true);
   assert.equal(finishKey(null), '');
+  // Taking out the figure a generator drew the piece on changes its picture, and is a finish of its own.
+  const parted = cleanFinish({ separate: 1 });
+  assert.equal(parted.separate, true);
+  assert.equal(changesPicture(parted), true);
+  assert.notEqual(finishKey(parted, { picture: true }), '');
+  assert.equal(cleanFinish({ separate: false }), null);
 });
 
 test('colourMatrix: nothing for no finish; each setting does what it says', () => {

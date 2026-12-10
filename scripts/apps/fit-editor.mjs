@@ -17,13 +17,13 @@
 import { MODULE_ID, TEMPLATES, fmt, loc } from '../constants.mjs';
 import { FULL, cleanFit, enlargement, fitLike, fitMatrix, fitWithPointAt, invertMatrix, layerPoint, pointOnLayer, proportionalHeight } from '../core/fit.mjs';
 import { COLOURS, changesPicture, cleanFinish, figurePairs, finishKey, fullFinish, measureMatch } from '../core/finish.mjs';
-import { startingFit } from '../core/library.mjs';
+import { drawnUnder, startingFit } from '../core/library.mjs';
 import {
   ACTIONS, bringAllBack, brushStroke, cropSnapshot, fillPatch, ghostInto, joinBoxes, putSnapshot, sameAsSnapshot, snapshot,
   startWork, workState
 } from '../core/paint.mjs';
 import { drawLayers, finishedPicture, layerSources, layerStyle } from '../compose.mjs';
-import { encode, loadImage, newCanvas, readPixels, upload } from '../images.mjs';
+import { encode, loadImage, loadedImage, newCanvas, readPixels, upload } from '../images.mjs';
 import { getLibrary, outputSettings, storageRoot, updateLibrary } from '../store.mjs';
 
 /** A piece's finished picture is shown at no more than this many pixels. */
@@ -180,6 +180,8 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       placed: Boolean(piece.fits?.[base.id]),
       // A piece an image generator drew shows the figure too, as it drew it: its colours can be measured.
       canMatch: Boolean(piece.drawnOn && piece.original && library.bases[piece.drawnOn] && piece.fits?.[piece.drawnOn]),
+      // And what is left of that figure round it can be taken out.
+      canSeparate: Boolean(drawnUnder(library, piece)),
       progress: this.queue.length > 1 ? fmt('Fit.Progress', { n: this.index + 1, of: this.queue.length }) : '',
       last: this.index >= this.queue.length - 1,
       lock: this.lock,
@@ -1023,10 +1025,11 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       return;
     }
     const scale = Math.min(1, Math.sqrt(FINISHED_PIXELS / (img.naturalWidth * img.naturalHeight)));
-    const key = `${img.src}|${finishKey(finish, { picture: true })}|${scale}`;
+    const under = this.#under(finish);
+    const key = `${img.src}|${finishKey(finish, { picture: true })}|${scale}|${under?.image ? under.src : ''}`;
     if (key === this.#finishedKey) return;
     try {
-      const out = finishedPicture(img, finish, scale);
+      const out = finishedPicture(img, finish, scale, under);
       const canvas = this.#finishedEl;
       canvas.width = out.width;
       canvas.height = out.height;
@@ -1036,6 +1039,25 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       console.error(`${MODULE_ID} |`, err);
     }
     this.#refresh();
+  }
+
+  /**
+   * The figure an image generator drew the piece on, laid under it, for a finish that takes it out: with its image
+   * once that has loaded (the finished picture is drawn again then). Null when the finish does not take it out.
+   */
+  #under(finish) {
+    if (!cleanFinish(finish)?.separate) return null;
+    const under = drawnUnder(getLibrary(), this.piece);
+    if (!under) return null;
+    const image = loadedImage(under.src);
+    if (!image) {
+      loadImage(under.src).then(() => {
+        if (!this.rendered) return;
+        this.#drawFinished();
+        this.#shadeSoon();
+      }, (err) => console.warn(`${MODULE_ID} |`, err));
+    }
+    return { ...under, image };
   }
 
   /** The same, a moment after the last change: working an edge takes a while on a large picture. */
@@ -1073,13 +1095,16 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     canvas.height = Math.max(1, Math.round(size.height * scale));
     const layers = [];
     const images = [];
+    // The figure the piece was drawn on, when its finish takes that out: the shadow is cast by what is left.
+    const under = cleanFinish(finish)?.separate ? drawnUnder(getLibrary(), this.piece) : null;
+    const extra = under ? { under } : {};
     if (behindImg) {
-      layers.push({ kind: 'behind', fit: this.fit, finish });
+      layers.push({ kind: 'behind', fit: this.fit, finish, ...extra });
       images.push(behindImg);
     }
     layers.push({ kind: 'base', fit: FULL, finish: null });
     images.push(baseImg);
-    layers.push({ kind: 'piece', fit: this.fit, finish });
+    layers.push({ kind: 'piece', fit: this.fit, finish, ...extra });
     images.push(pieceImg);
     try {
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -1107,7 +1132,8 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     };
     for (const k of COLOURS) say[k] ??= `${f[k] > 0 ? '+' : ''}${f[k]}`;
     for (const input of el.querySelectorAll('[data-finish]')) {
-      if (document.activeElement !== input) input.value = String(f[input.dataset.finish]);
+      if (input.type === 'checkbox') input.checked = Boolean(f[input.dataset.finish]);
+      else if (document.activeElement !== input) input.value = String(f[input.dataset.finish]);
     }
     for (const out of el.querySelectorAll('[data-value]')) out.textContent = say[out.dataset.value] ?? '';
     const note = el.querySelector('[data-match-note]');
@@ -1128,7 +1154,7 @@ export class FitEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const finishing = this.finishing;
     const key = input.dataset.finish;
     if (!finishing || !(key in finishing.finish)) return;
-    finishing.finish[key] = Number(input.value) || 0;
+    finishing.finish[key] = input.type === 'checkbox' ? input.checked : Number(input.value) || 0;
     if (COLOURS.includes(key)) finishing.note = '';
     this.#showFinishPanel();
     // The shadow alone is quick to draw again; a change to the picture waits for the slider to rest.

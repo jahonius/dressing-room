@@ -1,0 +1,50 @@
+<section class="dr-window">
+<div class="dr-fit-main">
+  <div class="dr-viewport" data-viewport>
+    <div class="dr-stage dr-edge-stage" data-stage></div>
+  </div>
+
+  <aside class="dr-panel">
+    <p class="dr-note">{{localize "DRESSINGROOM.Edge.Intro"}}</p>
+    {{#if ready}}
+    <fieldset class="dr-fields">
+      <legend data-tooltip="DRESSINGROOM.Edge.HaloHint">{{localize "DRESSINGROOM.Edge.Halo"}}</legend>
+      <label class="dr-slider" data-tooltip="DRESSINGROOM.Edge.WidthHint"><span>{{localize "DRESSINGROOM.Edge.Width"}}</span><input type="range" data-edge="halo" min="0" max="{{max.halo}}" step="1" value="{{halo}}"><output data-value="halo"></output></label>
+      <label class="dr-row" data-tooltip="DRESSINGROOM.Edge.ColourHint"><span>{{localize "DRESSINGROOM.Edge.Colour"}}</span><input type="color" name="colour" value="{{colour}}"></label>
+    </fieldset>
+    <fieldset class="dr-fields">
+      <legend>{{localize "DRESSINGROOM.Edge.Outline"}}</legend>
+      <label class="dr-slider" data-tooltip="DRESSINGROOM.Edge.ShrinkHint"><span>{{localize "DRESSINGROOM.Edge.Shrink"}}</span><input type="range" data-edge="shrink" min="0" max="{{max.shrink}}" step="0.25" value="{{shrink}}"><output data-value="shrink"></output></label>
+      <label class="dr-slider" data-tooltip="DRESSINGROOM.Edge.SoftenHint"><span>{{localize "DRESSINGROOM.Edge.Soften"}}</span><input type="range" data-edge="soften" min="0" max="{{max.soften}}" step="0.25" value="{{soften}}"><output data-value="soften"></output></label>
+    </fieldset>
+    <div class="dr-buttons">
+      <button type="button" data-action="resetEdge" data-tooltip="DRESSINGROOM.Edge.ResetHint"><i class="fa-solid fa-rotate-left"></i> {{localize "DRESSINGROOM.Edge.Reset"}}</button>
+    </div>
+    <p class="dr-note"><span data-changed></span> <span data-working hidden><i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Edge.Working"}}</span></p>
+
+    <fieldset class="dr-fields">
+      <legend>{{localize "DRESSINGROOM.Edge.View"}}</legend>
+      <label class="dr-row">
+        <span>{{localize "DRESSINGROOM.Edge.Backdrop"}}</span>
+        <select name="backdrop">{{selectOptions backdrops selected=backdrop valueAttr="id" labelAttr="name"}}</select>
+      </label>
+      <label class="dr-slider"><span>{{localize "DRESSINGROOM.Edge.Zoom"}}</span><input type="range" name="zoom" min="0" max="1" step="0.01" value="{{zoom}}"><output></output></label>
+      <div class="dr-buttons">
+        <button type="button" data-action="zoomWhole"><i class="fa-solid fa-expand"></i> {{localize "DRESSINGROOM.Edge.Whole"}}</button>
+        <button type="button" data-action="zoomClose"><i class="fa-solid fa-magnifying-glass-plus"></i> {{localize "DRESSINGROOM.Edge.Close"}}</button>
+      </div>
+      <button type="button" data-compare><i class="fa-solid fa-eye"></i> {{localize "DRESSINGROOM.Edge.Compare"}}</button>
+      <p class="dr-note">{{localize "DRESSINGROOM.Edge.ViewHelp"}}</p>
+    </fieldset>
+    <p class="dr-note">{{#if cleaned}}{{localize "DRESSINGROOM.Edge.Cleaned"}}{{else}}{{localize "DRESSINGROOM.Edge.Keeps"}}{{/if}}</p>
+    {{/if}}
+  </aside>
+</div>
+
+<footer class="dr-footer">
+  {{#if cleaned}}<button type="button" data-action="backToOriginal" data-tooltip="DRESSINGROOM.Edge.BackHint"><i class="fa-solid fa-clock-rotate-left"></i> {{localize "DRESSINGROOM.Edge.Back"}}</button>{{/if}}
+  <span class="dr-status"><span data-saving hidden><i class="fa-solid fa-spinner fa-spin"></i> {{localize "DRESSINGROOM.Edge.Saving"}}</span></span>
+  <button type="button" data-action="cancel">{{localize "DRESSINGROOM.Edge.Cancel"}}</button>
+  <button type="button" class="dr-primary" data-action="save"{{#unless ready}} disabled{{/unless}}><i class="fa-solid fa-check"></i> {{localize "DRESSINGROOM.Edge.Save"}}</button>
+</footer>
+</section>

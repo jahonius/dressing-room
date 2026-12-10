@@ -216,3 +216,52 @@ test('lookHash follows a piece\'s finish', () => {
   assert.notEqual(lookHash(make({ brightness: 5 }), look), plain);
   assert.notEqual(lookHash(make({ shrink: 1 }), look), plain);
 });
+
+test('a base keeps the picture its edge was cleaned from, and how', () => {
+  const lib = cleanLibrary({
+    bases: {
+      cleaned: { name: 'Cleaned', src: 'b/cleaned-edge.webp', original: 'b/cleaned.webp', edge: { halo: 9, colour: '#ffffff' }, width: 10, height: 20 },
+      same: { name: 'Same', src: 'b/same.webp', original: 'b/same.webp', edge: { halo: 9 }, width: 10, height: 20 },
+      plain: { name: 'Plain', src: 'b/plain.webp', width: 10, height: 20 }
+    }
+  });
+  assert.equal(lib.bases.cleaned.original, 'b/cleaned.webp');
+  assert.deepEqual(lib.bases.cleaned.edge, { halo: 9, colour: [255, 255, 255], shrink: 0, soften: 0 });
+  assert.equal(lib.bases.same.original, null, 'an original that is the picture itself is none');
+  assert.equal(lib.bases.same.edge, null, 'and without one there is no cleaning to speak of');
+  assert.equal(lib.bases.plain.original, null);
+  assert.equal(lib.bases.plain.edge, null);
+  // A cleaned picture is a new file: every look on the base is drawn again.
+  const look = { base: 'cleaned', wear: [], tokenMode: 'frame', tokenFrame: null };
+  const before = lookHash(lib, look, {});
+  lib.bases.cleaned.src = 'b/cleaned-edge-2.webp';
+  assert.notEqual(lookHash(lib, look, {}), before);
+});
+
+test('a piece that takes out the figure it was drawn on has that figure under it, as the generator had it', () => {
+  const lib = cleanLibrary({
+    slots: [{ id: 'hair', name: 'Hair', z: 40 }],
+    bases: {
+      figure: { name: 'Figure', src: 'b/figure-edge.webp', original: 'b/figure.webp', edge: { halo: 9 }, width: 100, height: 200 },
+      other: { name: 'Other', src: 'b/other.webp', width: 100, height: 200 }
+    },
+    pieces: {
+      locks: { name: 'Locks', slot: 'hair', src: 'p/locks.webp', original: 'p/locks-whole.webp', drawnOn: 'figure', width: 60, height: 80,
+        finish: { separate: true }, fits: { figure: { x: 0.5, y: 0.3, w: 0.6, h: 0.4 }, other: { x: 0.52, y: 0.31, w: 0.6, h: 0.4 } } },
+      plain: { name: 'Plain', slot: 'hair', src: 'p/plain.webp', width: 60, height: 80, finish: { separate: true }, fits: { figure: { x: 0.5, y: 0.3, w: 0.6, h: 0.4 } } }
+    }
+  });
+  const on = (base, wear) => lookLayers(lib, { base, wear, tokenMode: 'frame', tokenFrame: null }).find((l) => l.kind === 'piece');
+  // Worn on another base, the figure under it is still the one it was drawn on, where it sat there.
+  const locks = on('other', ['locks']);
+  assert.equal(locks.under.src, 'b/figure.webp', 'the picture before its edge was cleaned: the one the generator had');
+  assert.equal(locks.under.fit.x, 0.5);
+  assert.equal(on('figure', ['plain']).under, undefined, 'no generator drew it: nothing to take out');
+  // The look is drawn again when that changes.
+  const look = { base: 'other', wear: ['locks'], tokenMode: 'frame', tokenFrame: null };
+  const before = lookHash(lib, look, {});
+  lib.pieces.locks.fits.figure.x = 0.45;
+  assert.notEqual(lookHash(lib, look, {}), before);
+  lib.pieces.locks.finish = null;
+  assert.equal(on('other', ['locks']).under, undefined);
+});
